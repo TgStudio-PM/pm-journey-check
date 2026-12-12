@@ -24,6 +24,7 @@ const types = {
 };
 async function serve(config) {
   const targets = targetsFrom(config.targets);
+  const initialPlan = config.initialPlan === undefined ? undefined : validate(config.initialPlan);
   const jobs = new Map(),
     token = randomUUID();
   let origin = '',
@@ -72,7 +73,7 @@ async function serve(config) {
         return;
       }
       if (req.method === 'GET' && url.pathname === '/session') {
-        json(res, 200, { token, targets, lastJob, lastPlan, lastCaseIds });
+        json(res, 200, { token, targets, lastJob, lastPlan, lastCaseIds, initialPlan: lastPlan ? undefined : initialPlan });
         return;
       }
       if (req.method === 'POST' && url.pathname === '/runs') {

@@ -13,11 +13,15 @@ async function verify(channel) {
   const demo = await startDemo();
   let app, browser;
   try {
-    app = await serve({targets: demo.targets, channel, output: out, timeout: 1200});
+    const initialPlan = {...sample, title: '接收人指定的计划'};
+    app = await serve({targets: demo.targets, channel, output: out, timeout: 1200, initialPlan});
     browser = await chromium.launch(channel === 'chromium' ? {} : {channel});
     const page = await browser.newPage();
     page.on('dialog', dialog => dialog.accept());
     await page.goto(app.url);
+    await page.getByText(/已载入启动时指定的计划/).waitFor();
+    assert.equal(await page.locator('#title').inputValue(), initialPlan.title);
+    assert.equal(await page.locator('#outcomes article').count(), 0);
     await page.getByRole('button', {name: '运行当前计划'}).click();
     const alternative = {...sample, title: '第二份计划', cases: [{...sample.cases[0], case_id: 'C-02'}]};
     await page.locator('#file').setInputFiles({name:'second.json', mimeType:'application/json',
@@ -27,7 +31,7 @@ async function verify(channel) {
     assert.match(await page.locator('#evidenceScope').innerText(), /已切换计划/);
     const link = page.getByRole('link', {name: '下载本轮计划'});
     const archive = await page.request.get(new URL(await link.getAttribute('href'), app.url).href);
-    assert.deepEqual(await archive.json(), sample);
+    assert.deepEqual(await archive.json(), initialPlan);
     await page.locator('#run').click();
     await page.waitForFunction(() => document.querySelectorAll('#outcomes article').length === 2);
     assert.ok(await page.locator('#evidenceScope').isHidden());
@@ -40,6 +44,9 @@ async function verify(channel) {
     assert.ok(await page.locator('#evidenceScope').isHidden());
     const current = await page.request.get(new URL(await link.getAttribute('href'), app.url).href);
     assert.equal((await current.json()).cases[0].scenario, '经办人修订了复验步骤说明');
+    await page.reload();
+    await page.waitForFunction(() => !document.getElementById('run').disabled);
+    assert.equal(await page.locator('#scenario').inputValue(), '经办人修订了复验步骤说明');
     console.log('Studio kept historical evidence attached to the submitted plan and replayed the revised case.');
   } finally {
     if (browser) await browser.close();

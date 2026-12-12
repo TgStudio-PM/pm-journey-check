@@ -6,7 +6,7 @@ const { run } = require('./runner'),
   { startDemo } = require('./demo');
 const { readJSON } = require('./plan');
 const help = `本地原型路径复验
-  node cli.js studio [--open] [--targets targets.json] [--output journey-results] [--browser auto]
+  node cli.js studio [--open] [--plan plan.json] [--targets targets.json] [--output journey-results] [--browser auto]
   node cli.js demo [--plan examples/handoff-plan.json] [--output journey-results] [--browser auto]
   node cli.js run --plan plan.json --targets targets.json [--output journey-results] [--browser auto] [--timeout 5000]
 
@@ -22,7 +22,7 @@ function args(argv) {
     command === 'run'
       ? ['plan', 'targets', 'output', 'browser', 'timeout']
       : command === 'studio'
-        ? ['targets', 'output', 'browser', 'timeout']
+        ? ['targets', 'plan', 'output', 'browser', 'timeout']
         : ['plan', 'output', 'browser', 'timeout'];
   for (let i = 0; i < rest.length; ) {
     if (command === 'studio' && rest[i] === '--open' && !options.open) {
@@ -74,7 +74,8 @@ async function main(argv) {
     const targets = demo ? demo.targets : await load(options.targets);
     if (command === 'studio') {
       const { serve } = require('./studio');
-      const studio = await serve({ targets, channel, output, timeout, capture });
+      const initialPlan = options.plan ? await load(options.plan) : undefined;
+      const studio = await serve({ targets, channel, output, timeout, capture, initialPlan });
       console.log('请在浏览器打开 ' + studio.url + ' 。按 Ctrl+C 结束。');
       if (options.open) {
         const program =
