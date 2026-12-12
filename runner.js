@@ -4,6 +4,7 @@ const path=require('node:path');
 const {chromium}=require('playwright-core');
 const {validate,actions}=require('./plan');
 const {writeReports}=require('./reports');
+const {compare}=require('./comparison');
 
 function targetsFrom(data) {
   if(!Array.isArray(data) || !data.length)throw Error('请至少配置一个目标版本');
@@ -68,7 +69,7 @@ async function step(page,s,base,timeout) {
   }
 }
 
-async function runCase(browser,target,item,index,dir,timeout) {
+async function runCase(browser,target,item,index,dir,timeout,capture) {
   const evidence='screenshots/'+index+'.png';
   const result={case_id:item.case_id,requirement_id:item.requirement_id,scenario:item.scenario,version:target.version,
     result:'blocked',evidence:'',screenshot:null,steps:[],reason:'',url:''};
@@ -93,6 +94,13 @@ async function runCase(browser,target,item,index,dir,timeout) {
         result.reason=error.message.replace(/\u001b\[[0-9;]*m/g,'').slice(0,1800);
         break;
       }
+      if(capture==='steps' || (capture==='checks' && s.action.startsWith('expect'))) {
+        const shot='screenshots/'+index+'-S'+(i+1)+'.png';
+        try{
+          await page.screenshot({path:path.join(dir,shot),timeout,animations:'disabled'});
+          entry.screenshot=shot;
+        }catch(error){entry.captureError=error.message.split('\n')[0];}
+      }
     }
     if(result.steps.length===item.steps.length && result.steps.every(s=>s.status==='passed'))result.result='passed';
     result.url=page.url();
@@ -105,25 +113,27 @@ async function runCase(browser,target,item,index,dir,timeout) {
   result.evidence='report.json · '+index+(result.screenshot?' · '+result.screenshot:'');
   return result;
 }
-async function run({plan,targets,output,channel='auto',timeout=5000,onProgress=()=>{}}) {
+async function run({plan,targets,output,channel='auto',timeout=5000,capture='final',onProgress=()=>{}}) {
   validate(plan);
   const checked=targetsFrom(targets);
   if(!Number.isInteger(timeout) || timeout<100 || timeout>120000)throw Error('等待时间须在 100 至 120000 毫秒之间');
+  if(!['final','checks','steps'].includes(capture))throw Error('截图范围可选 final、checks 或 steps');
   const {browser,name}=await launch(channel);
   try {
     await fs.mkdir(output,{recursive:true});
     const start=new Date(),dir=await fs.mkdtemp(path.join(path.resolve(output),start.toISOString().replace(/[:.]/g,'-')+'-'));
     await fs.mkdir(path.join(dir,'screenshots'));
-    const report={schema:1,title:plan.title,startedAt:start.toISOString(),browser:name,browserVersion:browser.version(),targets:checked,results:[]};
+    const report={schema:1,title:plan.title,startedAt:start.toISOString(),browser:name,browserVersion:browser.version(),capture,targets:checked,results:[]};
     for(const [t,target] of checked.entries()) {
       for(const [c,item] of plan.cases.entries()){
         const id='T'+(t+1)+'-C'+(c+1);
-        const result=await runCase(browser,target,item,id,dir,timeout);
+        const result=await runCase(browser,target,item,id,dir,timeout,capture);
         report.results.push({id,...result});
         onProgress({version:target.version,case_id:item.case_id,result:result.result});
       }
     }
     report.finishedAt=new Date().toISOString();
+    report.comparisons=compare(report);
     await writeReports(dir,plan,report);
     return {dir,report};
   } finally {await browser.close();}

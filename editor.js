@@ -75,9 +75,15 @@ el('save').onclick=()=>{
 };
 function showResults(job) {
   const folder='/runs/'+job.id+'/';
-  el('artifacts').replaceChildren(...['report.md','report.json','cases.csv','runs.csv'].map(file=>{
-    const a=document.createElement('a');a.href=folder+file;a.textContent=file;return a;
+  el('artifacts').replaceChildren(...['report.html','journey-evidence.zip','report.md','report.json','cases.csv','runs.csv'].map(file=>{
+    const a=document.createElement('a');a.href=folder+file;a.textContent=({'journey-evidence.zip':'下载完整证据包','report.html':'打开复验报告'})[file] || file;
+    if(file==='report.html'){a.target='_blank';a.rel='noopener';}return a;
   }));
+  if(job.comparisons?.length) {
+    const list=document.createElement('ul');
+    for(const c of job.comparisons){const li=document.createElement('li');li.textContent=c.case_id+' · '+c.baseline+' → '+c.candidate+' · '+c.outcome;list.append(li);}
+    el('artifacts').append(list);
+  }
   el('outcomes').replaceChildren(...job.results.map(r=>{
     const box=document.createElement('article'),title=document.createElement('b');
     box.dataset.result=r.result;title.textContent=r.version+' / '+r.case_id+' / '+r.result;box.append(title);

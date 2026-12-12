@@ -3,7 +3,7 @@ const http=require('node:http'),fs=require('node:fs/promises'),path=require('nod
 const {randomUUID}=require('node:crypto');
 const {run,targetsFrom}=require('./runner'),{validate}=require('./plan');
 const files=new Map([['/','index.html'],['/editor.js','editor.js'],['/style.css','style.css'],['/plan.js','plan.js'],['/example-plan.json','example-plan.json']]);
-const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json; charset=utf-8','.md':'text/markdown; charset=utf-8','.csv':'text/csv; charset=utf-8','.png':'image/png'};
+const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json; charset=utf-8','.md':'text/markdown; charset=utf-8','.csv':'text/csv; charset=utf-8','.png':'image/png','.zip':'application/zip'};
 async function serve(config) {
   const targets=targetsFrom(config.targets);
   const jobs=new Map(),token=randomUUID();
@@ -34,11 +34,12 @@ async function serve(config) {
         jobs.set(id,job);active=id;lastJob=id;lastPlan=plan;
         running=run({...config,targets,plan,onProgress:p=>job.progress.push(p)}).then(result=>{
           job.status='done';job.directory=result.dir;
+          job.comparisons=result.report.comparisons;
           job.results=result.report.results.map(r=>({case_id:r.case_id,version:r.version,result:r.result,reason:r.reason,screenshot:r.screenshot}));
         }).catch(e=>{job.status='error';job.error=e.message;}).finally(()=>{active=null;running=null;});
         json(res,202,{id});return;
       }
-      const match=/^\/runs\/([a-f\d-]+)(?:\/(report\.md|report\.json|cases\.csv|runs\.csv|screenshots\/T\d+-C\d+\.png))?$/.exec(url.pathname);
+      const match=/^\/runs\/([a-f\d-]+)(?:\/(journey-evidence\.zip|report\.html|report\.md|report\.json|cases\.csv|runs\.csv|screenshots\/T\d+-C\d+(?:-S\d+)?\.png))?$/.exec(url.pathname);
       if(req.method==='GET' && match && jobs.has(match[1])){
         const job=jobs.get(match[1]),file=match[2];
         if(!file){
@@ -47,7 +48,7 @@ async function serve(config) {
         }
         if(!job.directory){json(res,409,{error:'结果尚未生成'});return;}
         const data=await fs.readFile(path.join(job.directory,file));
-        send(res,200,types[path.extname(file)],data,file.endsWith('.png')?{}:{'Content-Disposition':'attachment; filename="'+file+'"'});return;
+        send(res,200,types[path.extname(file)],data,/\.(png|html)$/.test(file)?{}:{'Content-Disposition':'attachment; filename="'+file+'"'});return;
       }
       json(res,404,{error:'找不到页面'});
     }catch(error){json(res,error.code==='ENOENT'?404:400,{error:error.message});}

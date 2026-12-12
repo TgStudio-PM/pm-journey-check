@@ -17,7 +17,7 @@ function args(argv) {
   const allowed=command==='run'?['plan','targets','output','browser','timeout']:command==='studio'?['targets','output','browser','timeout']:['output','browser','timeout'];
   for(let i=0;i<rest.length;i+=2){
     const key=rest[i].slice(2),value=rest[i+1];
-    if(!rest[i].startsWith('--') || !allowed.includes(key) || !value || value.startsWith('--') || Object.hasOwn(options,key))throw Error('参数有误 '+rest[i]);
+    if(!rest[i].startsWith('--') || !(allowed.includes(key) || key==='capture') || !value || value.startsWith('--') || Object.hasOwn(options,key))throw Error('参数有误 '+rest[i]);
     options[key]=value;
   }
   if(command==='run' && (!options.plan || !options.targets))throw Error('run 需要 --plan 和 --targets');
@@ -28,19 +28,20 @@ async function main(argv) {
   if(command==='help'){console.log(help);return 0;}
   const load=async file=>JSON.parse((await fs.readFile(file,'utf8')).replace(/^\uFEFF/,''));
   const output=path.resolve(options.output || 'journey-results'),channel=options.browser || 'auto';
+  const capture=options.capture || 'final';
   const timeout=options.timeout===undefined?(command==='demo'?1200:5000):Number(options.timeout);
   const demo=options.targets?null:await startDemo();
   try {
     const targets=demo?demo.targets:await load(options.targets);
     if(command==='studio'){
       const {serve}=require('./studio');
-      const studio=await serve({targets,channel,output,timeout});
+      const studio=await serve({targets,channel,output,timeout,capture});
       console.log('请在浏览器打开 '+studio.url+' 。按 Ctrl+C 结束。');
       await new Promise(done=>{process.once('SIGINT',done);process.once('SIGTERM',done);});
       await studio.close();return 0;
     }
     const plan=await load(options.plan || path.join(__dirname,'example-plan.json'));
-    const result=await run({plan,targets,channel,timeout,output,onProgress:p=>console.log(p.version+' / '+p.case_id+' / '+p.result)});
+    const result=await run({plan,targets,channel,timeout,capture,output,onProgress:p=>console.log(p.version+' / '+p.case_id+' / '+p.result)});
     console.log('报告 '+path.join(result.dir,'report.md'));
     return result.report.results.every(r=>r.result==='passed')?0:1;
   }finally{if(demo)await demo.close();}

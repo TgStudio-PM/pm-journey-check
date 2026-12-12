@@ -1,5 +1,9 @@
 'use strict';
 const fs=require('node:fs/promises'),path=require('node:path');
+const {createWriteStream}=require('node:fs');
+const {pipeline}=require('node:stream/promises');
+const {ZipFile}=require('yazl');
+const {html}=require('./html-report');
 function csv(rows) {
   return '\uFEFF'+rows.map(row=>row.map(value=>{
     let s=String(value);
@@ -14,13 +18,18 @@ function escape(value) {
 function markdown(report) {
   const out=['# '+escape(report.title),'','浏览器　'+escape(report.browser)+' '+escape(report.browserVersion),'','执行时间　'+report.startedAt,'',
     '本次记录浏览器实际执行的步骤、断言和到达的页面。业务签收由需求负责人核对。',''];
+  if(report.comparisons?.length) {
+    out.push('## 同一路径的版本对照','','| 用例 | 基线 | 对照版 | 本轮观察 |','| --- | --- | --- | --- |');
+    for(const c of report.comparisons)out.push('| '+[c.case_id,c.baseline+' · '+c.before,c.candidate+' · '+c.after,c.outcome].map(escape).join(' | ')+' |');
+    out.push('');
+  }
   for(const r of report.results){
     out.push('## '+escape(r.version)+' · '+escape(r.case_id)+' · '+r.result,'',
       '需求　'+escape(r.requirement_id)+'　场景　'+escape(r.scenario),'','到达页面　'+escape(r.url || '未进入页面'),'',
       '| 步骤 | 操作 | 目标或预期 | 执行结果 |','| --- | --- | --- | --- |');
     for(const s of r.steps){
       const description=Object.entries(s.step).filter(([k])=>k!=='action').map(([k,v])=>k+'='+v).join('，');
-      out.push('| '+s.number+' | '+escape(s.label)+' | '+escape(description)+' | '+s.status+' |');
+      out.push('| '+s.number+' | '+escape(s.label)+' | '+escape(description)+' | '+s.status+(s.screenshot?' [画面]('+s.screenshot+')':'')+' |');
     }
     if(r.reason)out.push('','停止原因　'+escape(r.reason));
     if(r.screenshot)out.push('','[查看实际页面]('+r.screenshot+')');
@@ -33,7 +42,20 @@ async function writeReports(dir,plan,report) {
   await fs.writeFile(path.join(dir,'cases.csv'),csv([['case_id','requirement_id','scenario'],...plan.cases.map(c=>[c.case_id,c.requirement_id,c.scenario])]));
   await fs.writeFile(path.join(dir,'runs.csv'),csv([['case_id','version','result','evidence'],...report.results.map(r=>[r.case_id,r.version,r.result,r.evidence])]));
   await fs.writeFile(path.join(dir,'report.md'),markdown(report));
-  // Publish the machine-readable completion record after the related artifacts.
+  await fs.writeFile(path.join(dir,'report.html'),html(report));
   await fs.writeFile(path.join(dir,'report.json'),JSON.stringify(report,null,2)+'\n');
+  const zip=new ZipFile();
+  const artifacts=['report.html','report.md','report.json','cases.csv','runs.csv'];
+  for(const r of report.results) {
+    if(r.screenshot)artifacts.push(r.screenshot);
+    for(const s of r.steps)if(s.screenshot)artifacts.push(s.screenshot);
+  }
+  for(const file of artifacts)zip.addFile(path.join(dir,file),file);
+  const archive=path.join(dir,'journey-evidence.zip');
+  const stream=zip.outputStream;
+  zip.on('error',error=>stream.destroy(error));
+  const finished=pipeline(stream,createWriteStream(archive+'.tmp',{flags:'wx'}));
+  zip.end();
+  await finished;await fs.rename(archive+'.tmp',archive);
 }
 module.exports={csv,markdown,writeReports};
