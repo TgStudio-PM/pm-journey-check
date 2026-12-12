@@ -442,7 +442,7 @@ async function start() {
   try {
     const [connection, sample] = await Promise.all([json('/session'), json('/example-plan.json')]);
     session = connection;
-    plan = JourneyPlan.validate(session.lastPlan || sample);
+    plan = JourneyPlan.validate(session.lastPlan || session.initialPlan || sample);
     if (session.lastCaseIds) {
       el('rangeMode').value = 'subset';
       runSelection = new Set(plan.cases.filter((c) => session.lastCaseIds.includes(c.case_id)));
@@ -468,7 +468,8 @@ async function start() {
       } catch (error) {
         message(error.message);
       }
-    } else message('已载入示例计划。使用自己的原型时可导入匹配的计划。');
+    } else if (session.initialPlan) message('已载入启动时指定的计划，请核对目标版本后运行。');
+    else message('已载入示例计划。使用自己的原型时可导入匹配的计划。');
     el('run').disabled = false;
   } catch (e) {
     message('未连接本地执行器，可继续编写并保存计划。');

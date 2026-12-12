@@ -14,6 +14,7 @@ test('单点复验选择采用计划顺序、拒绝空范围和不存在的编�
     'C-02',
     'C-01',
   ]);
+  assert.equal(args(['studio', '--plan', '交接目录/plan.json', '--targets', 'targets.json']).options.plan, '交接目录/plan.json');
   assert.throws(() => args(['studio', '--case', 'C-01']));
   assert.equal(args(['studio', '--open', '--browser', 'msedge']).options.open, true);
   assert.throws(() => args(['studio', '--open', '--open']));

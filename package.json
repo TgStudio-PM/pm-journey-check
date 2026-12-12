@@ -1,6 +1,6 @@
 {
   "name": "pm-journey-check",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "private": true,
   "description": "Replay a PM acceptance journey against named local prototype versions and export evidence.",
   "license": "MIT",
