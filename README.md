@@ -2,7 +2,7 @@
 
 开发反馈说「已经修好」后，我们要从真实菜单进到原页面，再做之前出错的操作。这个工具让 PM 按可见名称编写一条路径，在指定的本机原型版本上实际打开浏览器，保存每一步的执行结果、最终画面和版本。相同计划可连续验证基线和候选版。
 
-四个工具如何接续，可按[退回借阅单的完整演练](https://github.com/TgStudio-PM/pm-journey-check/tree/main/examples/workflow)复跑，从访谈引文追到候选版本的浏览器截图。
+面向原型作者和测试人员，可单独编写、执行和复跑浏览器用例。 功能请求和问题在[本仓 Issues](https://github.com/TgStudio-PM/pm-journey-check/issues)跟进。与其他工具协作可参考[从访谈到版本验收的演练](https://github.com/TgStudio-PM/pm-journey-check/tree/main/examples/workflow)。
 
 **Windows 直接使用**　已安装 Node.js 20+ 和 Chrome 或 Edge 的电脑，可下载 [Windows 离线运行包](https://github.com/TgStudio-PM/pm-journey-check/releases/latest/download/PM-Journey-Check-Windows.zip)，完整解压后双击 `Start-Journey.cmd`。它打开本机工作台，依赖已随包提供。运行期间保留终端窗口，结束时按 Ctrl+C。源码 ZIP 仍按下方步骤安装依赖。
 
@@ -46,9 +46,9 @@ npm start
 
 **先确定接收方打开哪一版**　targets.json 的 version 默认是计划声明的版本名。若交付包提供版本文件，可为目标添加 `"versionCheck": {"path": "build-info.txt", "text": "borrow-candidate"}`。也可将 text 替换为 sha256，填写该相对路径文件的已知 SHA-256。文本检查忽略首尾空白、UTF-8 BOM 及换行差异。每个目标开始前实际读取一次文件，报告留下地址、核对结果和实际摘要。文件不符或无法读取时，该目标用例记为 blocked，业务步骤不执行。未配置时会明确显示使用声明版本。
 
-`cases.csv` 包含用例编号、需求编号及场景，`runs.csv` 包含版本、执行结果和证据位置。将这两张表与自己的需求清单一起导入[验收数据诊断](https://github.com/TgStudio-PM/pm-acceptance-audit)。证据相对于该轮输出目录定位，交接时连同截图和 report.json 一起保存。
+`cases.csv` 包含用例编号、需求编号及场景，`runs.csv` 包含版本、执行结果和证据位置。将这两张表与自己的需求清单一起导入[验收数据诊断](https://github.com/TgStudio-PM/PM-product-workflow/tree/main/tools/acceptance-audit)。证据相对于该轮输出目录定位，交接时连同截图和 report.json 一起保存。
 
-仓库还提供一个可直接复验[验收数据诊断](https://github.com/TgStudio-PM/pm-acceptance-audit)公开页面源码的[示例计划](examples/audit-plan.json)。在该项目目录启动本机静态服务器，将 targets.json 指向其端口，再用下列命令执行。
+仓库还提供一个可直接复验[验收数据诊断](https://github.com/TgStudio-PM/PM-product-workflow/tree/main/tools/acceptance-audit)公开页面源码的[示例计划](examples/audit-plan.json)。在该项目目录启动本机静态服务器，将 targets.json 指向其端口，再用下列命令执行。
 
 两张表也保留 case_revision。它由用例、关联需求、场景及有序步骤生成。两轮同号用例的步骤或预期发生变化时，可据此区分。runs.csv 的 run_id 对应本轮证据目录，汇总多轮记录后可定位所属批次。
 

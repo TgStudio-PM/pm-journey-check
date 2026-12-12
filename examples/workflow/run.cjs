@@ -15,17 +15,25 @@ const question = '退回借阅单怎样重新提交并保留草稿？';
 
 async function walkthrough(parent, output, channel = 'auto') {
   const project = (name) => path.join(parent, name);
-  const research = project('pm-research-notebook'),
-    spec = project('pm-spec-review'),
+  const research = project('pm-research-notebook');
+  const tools = path.join(project('PM-product-workflow'), 'tools');
+  let spec = path.join(tools, 'spec-review');
+  let audit = path.join(tools, 'acceptance-audit');
+  try {
+    await fs.access(tools);
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+    // v0.1.0 checkouts keep these two tools in sibling repositories.
+    spec = project('pm-spec-review');
     audit = project('pm-acceptance-audit');
+  }
   for (const repo of [research, spec, audit]) {
     try {
       await fs.access(path.join(repo, 'cli.js'));
     } catch {
       throw Error(
-        '未找到配套仓库 ' +
-          path.basename(repo) +
-          '。请将四个项目放在同一父目录，或指定 --projects。'
+        '未找到配套工具 ' + path.relative(parent, repo) +
+          '。请按演练说明准备仓库，或用 --projects 指定父目录。'
       );
     }
   }
@@ -200,7 +208,7 @@ async function main(args) {
   };
   if (args.includes('--help')) {
     console.log(
-      'node examples/workflow/run.cjs [--projects 四仓父目录] [--output 结果目录] [--browser auto|chrome|msedge|chromium]'
+      'node examples/workflow/run.cjs [--projects 仓库父目录] [--output 结果目录] [--browser auto|chrome|msedge|chromium]'
     );
     return;
   }

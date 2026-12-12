@@ -2,12 +2,11 @@
 
 **工作场景**　借阅员在待办中处理退回的借阅单。PM 需要确认原编号能否保留，以及补充说明保存后刷新能否恢复。基线和候选各跑同一套操作，再按版本把执行记录交给验收同事。
 
-将以下四个独立仓库放在同一父目录。压缩包解压的目录可改为对应仓库名，也可直接用 git clone。
+将以下三个仓库放在同一父目录，使用所列目录名。条款评审和验收诊断随主仓提供。
 
 - [pm-research-notebook](https://github.com/TgStudio-PM/pm-research-notebook)
-- [pm-spec-review](https://github.com/TgStudio-PM/pm-spec-review)
+- [PM-product-workflow](https://github.com/TgStudio-PM/PM-product-workflow)，含 `tools/spec-review` 和 `tools/acceptance-audit`
 - [pm-journey-check](https://github.com/TgStudio-PM/pm-journey-check)
-- [pm-acceptance-audit](https://github.com/TgStudio-PM/pm-acceptance-audit)
 
 在 pm-journey-check 目录执行：
 
@@ -16,7 +15,7 @@ npm ci
 node examples/workflow/run.cjs
 ```
 
-需要 Node.js 20+、GitHub 四仓当前版本和能启动的本机 Chrome 或 Edge。运行结果写入新的 journey-results/workflow-* 目录。打开其中的 README.md 可以依次查看各阶段产物。独立使用任一工具时无需准备其他三个仓库。
+需要 Node.js 20+、以上三仓源码和能启动的本机 Chrome 或 Edge。运行结果写入新的 journey-results/workflow-* 目录。打开其中的 README.md 可以依次查看各阶段产物。单独运行路径复验只需本仓。旧版四仓演练目录仍可使用。
 
 ## 亲自走一次产品评审
 
