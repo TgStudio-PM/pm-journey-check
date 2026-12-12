@@ -1,0 +1,41 @@
+# 原型路径复验 · PM Journey Check
+
+开发反馈说「已经修好」后，我们要从真实菜单进到原页面，再做之前出错的操作。这个工具让 PM 按可见名称编写一条路径，在指定的本机原型版本上实际打开浏览器，保存每一步的执行结果、最终画面和版本。相同计划可连续验证基线和候选版。
+
+## 先体验一次退回草稿复验
+
+准备 Node.js 20+ 和本机 Chrome 或 Edge，下载并解压仓库，在项目目录执行：
+
+```sh
+npm ci
+npm start
+```
+
+浏览器打开终端打印的本机地址，点击「运行当前计划」。示例会启动两份虚构的样书借阅原型，各执行两条用例。C-01 从我的待办进入、补说明、重新提交，两个版本都能完成。C-02 保存草稿后刷新，基线丢失补充说明，候选版保留。这一轮应看到 **3 条 passed，1 条 failed**。点击失败记录的「查看实际页面」，在报告中核对操作步骤与实际字段值。
+
+运行目录 `journey-results/` 中每轮单独保留 report.md、report.json、cases.csv、runs.csv 和截图。页面可直接下载报告和表格。执行期间刷新工作台会恢复本轮状态。按 Ctrl+C 结束本地服务。
+
+## 用在自己的原型
+
+1. 启动自己的本机原型，确认可以从入口进入目标页面。静态目录可使用 `python -m http.server 8000 --bind 127.0.0.1`。开发服务器也可使用。将[目标配置示例](examples/targets.json)里的版本和地址改成真实值，每个版本一行，地址指向入口所在目录。
+2. 在项目目录运行 `node cli.js studio --targets 你的目标.json`。工作台中的示例计划可以通过「打开计划」替换，也可以直接修改用例编号、关联需求、操作及预期结果。「保存计划 JSON」可用于下一轮复验。未运行服务时，也可双击 index.html 离线编写计划。
+3. 每条用例从打开相对路径开始。点击按可访问角色及完整名称定位，填写和下拉选择使用字段标签。支持重新进入、返回、刷新、字段值、可见文本和页面路径核对。至少设置一个明确的预期结果。每条用例、每个版本使用独立的临时浏览器上下文，角色与前置状态应通过页面入口准备。
+4. 运行后按版本核对结果。passed 表示计划中的断言均成立，failed 表示核对步骤未满足，blocked 表示入口或操作等前置步骤未完成。结果表与截图是本轮机器复验记录，需求负责人可据此决定签收或继续核对。
+
+本地执行器访问配置的本机 HTTP(S) 原型，同一目标只加载同源 HTTP 资源。需要远程接口或 CDN 的原型应先准备可本地演练的版本。计划里填写的值、截图和报告保存在本机，使用虚构测试数据即可体验。
+
+## 与验收记录接续
+
+`cases.csv` 包含用例编号、需求编号及场景，`runs.csv` 包含版本、执行结果和证据位置。将这两张表与自己的需求清单一起导入[验收数据诊断](https://github.com/TgStudio-PM/pm-acceptance-audit)。证据相对于该轮输出目录定位，交接时连同截图和 report.json 一起保存。
+
+仓库还提供一个可直接复验[验收数据诊断](https://github.com/TgStudio-PM/pm-acceptance-audit)公开页面源码的[示例计划](examples/audit-plan.json)。在该项目目录启动本机静态服务器，将 targets.json 指向其端口，再用下列命令执行。
+
+```sh
+node cli.js run --plan examples/audit-plan.json --targets examples/targets.json
+node cli.js demo --browser chrome
+node --test
+```
+
+`--output` 指定结果根目录，`--timeout` 设置单步等待毫秒数。默认依次尝试 Chrome、Edge、已安装的 Playwright Chromium，可用 `--browser chrome|msedge|chromium` 明确指定。CLI 的 run/demo 命令退出码 0 表示全部断言通过，1 表示出现失败或阻塞，2 表示参数、环境或启动错误。内置 demo 预期退出 1。
+
+项目采用 [MIT 许可证](LICENSE)，配合 [PM-product-workflow](https://github.com/TgStudio-PM/PM-product-workflow) 的业务路径验收阶段使用。

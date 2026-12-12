@@ -1,0 +1,128 @@
+'use strict';
+const el=id=>document.getElementById(id);
+const blankCase=id=>({case_id:id,requirement_id:'',scenario:'',steps:[{action:'visit',path:'index.html'},{action:'expectText',text:''}]});
+let plan={schema:1,title:'原型路径复验',cases:[blankCase('C-01')]}, selected=0, dirty=false, session=null;
+const current=()=>plan.cases[selected];
+const message=text=>{el('status').textContent=text;};
+function nextId() {
+  const used=new Set(plan.cases.map(c=>c.case_id));
+  let n=1;while(used.has('C-'+String(n).padStart(2,'0')))n++;
+  return 'C-'+String(n).padStart(2,'0');
+}
+function change(){dirty=true;}
+function caseList() {
+  el('cases').replaceChildren(...plan.cases.map((c,i)=>{
+    const button=document.createElement('button');button.textContent=c.case_id+' · '+(c.scenario || '待填写场景');
+    button.setAttribute('aria-current',String(i===selected));button.onclick=()=>{selected=i;render();};return button;
+  }));
+}
+function stepButton(text,label,click,disabled=false) {
+  const node=document.createElement('button');node.textContent=text;node.setAttribute('aria-label',label);node.onclick=click;node.disabled=disabled;return node;
+}
+function renderSteps() {
+  const steps=current().steps;
+  el('steps').replaceChildren(...steps.map((s,i)=>{
+    const li=document.createElement('li'),bar=document.createElement('div'),name=document.createElement('strong'),tools=document.createElement('div');
+    bar.className='bar';tools.className='tools';name.textContent=(i+1)+'. '+JourneyPlan.actions[s.action].label;
+    const reorder=delta=>{[steps[i],steps[i+delta]]=[steps[i+delta],steps[i]];change();renderSteps();};
+    tools.append(stepButton('上移','上移第 '+(i+1)+' 步',()=>reorder(-1),i===0),
+      stepButton('下移','下移第 '+(i+1)+' 步',()=>reorder(1),i===steps.length-1),
+      stepButton('移除','移除第 '+(i+1)+' 步',()=>{steps.splice(i,1);change();renderSteps();}));
+    bar.append(name,tools);li.append(bar);
+    const fields=document.createElement('div');fields.className='fields';
+    for(const [key,title] of JourneyPlan.actions[s.action].fields) {
+      const label=document.createElement('label'),input=document.createElement(key==='role'?'select':'input');
+      if(key==='role')for(const role of JourneyPlan.roles)input.add(new Option(role,role));
+      input.value=s[key] ?? '';input.setAttribute('aria-label','第 '+(i+1)+' 步 '+title);
+      input.oninput=()=>{s[key]=input.value;change();};label.append(title,input);fields.append(label);
+    }
+    li.append(fields);return li;
+  }));
+}
+function render() {
+  el('title').value=plan.title;el('caseId').value=current().case_id;el('reqId').value=current().requirement_id;el('scenario').value=current().scenario;
+  el('dropCase').disabled=plan.cases.length===1;caseList();renderSteps();
+}
+for(const [id,key] of [['caseId','case_id'],['reqId','requirement_id'],['scenario','scenario']])el(id).oninput=()=>{current()[key]=el(id).value;change();caseList();};
+el('title').oninput=()=>{plan.title=el('title').value;change();};
+for(const [action,definition] of Object.entries(JourneyPlan.actions))el('newAction').add(new Option(definition.label,action));
+el('addStep').onclick=()=>{
+  const action=el('newAction').value,s={action};
+  for(const [key] of JourneyPlan.actions[action].fields)s[key]=key==='role'?'button':key==='path'?'index.html':'';
+  current().steps.push(s);change();renderSteps();el('steps').lastElementChild?.querySelector('input,select')?.focus();
+};
+el('addCase').onclick=()=>{plan.cases.push(blankCase(nextId()));selected=plan.cases.length-1;change();render();el('reqId').focus();};
+el('copy').onclick=()=>{const copy=structuredClone(current());copy.case_id=nextId();plan.cases.push(copy);selected=plan.cases.length-1;change();render();};
+el('dropCase').onclick=()=>{
+  if(!confirm('移除当前用例及其步骤？'))return;
+  plan.cases.splice(selected,1);selected=Math.min(selected,plan.cases.length-1);change();render();
+};
+el('import').onclick=()=>el('file').click();
+el('file').onchange=async()=>{
+  try {
+    const file=el('file').files[0];if(!file)return;
+    const next=JourneyPlan.validate(JSON.parse((await file.text()).replace(/^\uFEFF/,'')));
+    if(dirty && !confirm('替换当前未保存的计划？'))return;
+    plan=next;selected=0;dirty=false;render();message('已打开 '+file.name);
+  }catch(e){message('无法导入。'+e.message);}finally{el('file').value='';}
+};
+el('save').onclick=()=>{
+  try{
+    JourneyPlan.validate(plan);
+    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(plan,null,2)],{type:'application/json'}));a.download='journey-plan.json';a.click();
+    setTimeout(()=>URL.revokeObjectURL(a.href),1500);dirty=false;message('计划已导出。');
+  }catch(e){message(e.message);}
+};
+function showResults(job) {
+  const folder='/runs/'+job.id+'/';
+  el('artifacts').replaceChildren(...['report.md','report.json','cases.csv','runs.csv'].map(file=>{
+    const a=document.createElement('a');a.href=folder+file;a.textContent=file;return a;
+  }));
+  el('outcomes').replaceChildren(...job.results.map(r=>{
+    const box=document.createElement('article'),title=document.createElement('b');
+    box.dataset.result=r.result;title.textContent=r.version+' / '+r.case_id+' / '+r.result;box.append(title);
+    if(r.reason){const detail=document.createElement('pre');detail.textContent=r.reason;box.append(detail);}
+    if(r.screenshot){const link=document.createElement('a');link.href=folder+r.screenshot;link.target='_blank';link.rel='noopener';link.textContent='查看实际页面';box.append(document.createElement('br'),link);}
+    return box;
+  }));
+}
+async function json(url,options) {
+  const response=await fetch(url,options),data=await response.json();
+  if(!response.ok)throw Error(data.error || String(response.status));return data;
+}
+async function follow(id) {
+  let job;
+  do {
+    job=await json('/runs/'+id);
+    el('job').textContent=job.title+' · 已执行 '+job.progress.length+' / '+job.total+' 条版本用例。';
+    if(job.status==='running')await new Promise(resolve=>setTimeout(resolve,450));
+  }while(job.status==='running');
+  if(job.status==='error')throw Error(job.error);
+  showResults(job);message('复验已结束，结果和截图已写入运行目录。');
+}
+el('run').onclick=async()=>{
+  try {
+    JourneyPlan.validate(plan);
+    el('run').disabled=true;
+    const job=await json('/runs',{method:'POST',headers:{'Content-Type':'application/json','X-Journey-Token':session.token},body:JSON.stringify(plan)});
+    el('artifacts').replaceChildren();el('outcomes').replaceChildren();message('正在使用当前计划快照执行复验。');
+    await follow(job.id);
+  } catch(e){message(e.message);}
+  finally{el('run').disabled=!session;}
+};
+window.addEventListener('beforeunload',e=>{if(dirty)e.preventDefault();});
+async function start() {
+  render();
+  if(location.protocol==='file:'){message('可离线编写计划。需要运行时，在项目目录执行 npm start。');return;}
+  try{
+    const [connection,sample]=await Promise.all([json('/session'),json('/example-plan.json')]);
+    session=connection;plan=JourneyPlan.validate(session.lastPlan || sample);selected=0;render();
+    el('targets').replaceChildren(...session.targets.map(t=>{const li=document.createElement('li');li.textContent=t.version+' · '+t.baseUrl;return li;}));
+    if(session.lastJob) {
+      message('正在恢复上一轮计划及执行状态。');
+      try {await follow(session.lastJob);}catch(error){message(error.message);}
+    } else message('已载入示例计划。使用自己的原型时可导入匹配的计划。');
+    el('run').disabled=false;
+  }catch(e){message('未连接本地执行器，可继续编写并保存计划。');}
+}
+start();

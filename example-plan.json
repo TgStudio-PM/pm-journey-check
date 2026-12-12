@@ -1,0 +1,94 @@
+{
+  "schema": 1,
+  "title": "样书借阅 · 退回后恢复草稿",
+  "cases": [
+    {
+      "case_id": "C-01",
+      "requirement_id": "BR-001",
+      "scenario": "借阅员从待办打开退回记录，修改说明后完成重新提交",
+      "steps": [
+        {
+          "action": "visit",
+          "path": "index.html"
+        },
+        {
+          "action": "click",
+          "role": "link",
+          "name": "我的待办"
+        },
+        {
+          "action": "expectRole",
+          "role": "heading",
+          "name": "我的待办"
+        },
+        {
+          "action": "click",
+          "role": "link",
+          "name": "处理样书借阅单 A-17"
+        },
+        {
+          "action": "expectValue",
+          "label": "原借阅编号",
+          "value": "A-17"
+        },
+        {
+          "action": "fill",
+          "label": "补充说明",
+          "value": "已核对归还期限"
+        },
+        {
+          "action": "click",
+          "role": "button",
+          "name": "重新提交"
+        },
+        {
+          "action": "expectText",
+          "text": "已重新提交 A-17"
+        }
+      ]
+    },
+    {
+      "case_id": "C-02",
+      "requirement_id": "BR-002",
+      "scenario": "退回草稿保存后刷新，补充说明仍可读取",
+      "steps": [
+        {
+          "action": "visit",
+          "path": "index.html"
+        },
+        {
+          "action": "click",
+          "role": "link",
+          "name": "我的待办"
+        },
+        {
+          "action": "click",
+          "role": "link",
+          "name": "处理样书借阅单 A-17"
+        },
+        {
+          "action": "fill",
+          "label": "补充说明",
+          "value": "需跨馆核对"
+        },
+        {
+          "action": "click",
+          "role": "button",
+          "name": "保存草稿"
+        },
+        {
+          "action": "expectText",
+          "text": "草稿已保存"
+        },
+        {
+          "action": "reload"
+        },
+        {
+          "action": "expectValue",
+          "label": "补充说明",
+          "value": "需跨馆核对"
+        }
+      ]
+    }
+  ]
+}

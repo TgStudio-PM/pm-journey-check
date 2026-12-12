@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "title": "验收数据诊断 · 示例与问题筛选",
+  "cases": [
+    {
+      "case_id": "J-A01",
+      "requirement_id": "AUD-01",
+      "scenario": "从首页体验示例，筛出缺执行依据的那条用例",
+      "steps": [
+        {
+          "action": "visit",
+          "path": "index.html"
+        },
+        {
+          "action": "click",
+          "role": "button",
+          "name": "体验示例"
+        },
+        {
+          "action": "expectRole",
+          "role": "heading",
+          "name": "待核对事项"
+        },
+        {
+          "action": "select",
+          "label": "筛选问题",
+          "value": "缺执行依据"
+        },
+        {
+          "action": "expectText",
+          "text": "C-02"
+        },
+        {
+          "action": "expectRole",
+          "role": "button",
+          "name": "导出完整报告"
+        }
+      ]
+    }
+  ]
+}
