@@ -4,6 +4,8 @@
 
 四个工具如何接续，可按[退回借阅单的完整演练](https://github.com/TgStudio-PM/pm-journey-check/tree/main/examples/workflow)复跑，从访谈引文追到候选版本的浏览器截图。
 
+![基线草稿恢复失败，候选版通过，可打开实际画面和证据包](examples/workbench.png)
+
 ## 先体验一次退回草稿复验
 
 准备 Node.js 20+ 和本机 Chrome 或 Edge，下载并解压仓库，在项目目录执行：
