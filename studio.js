@@ -1,60 +1,169 @@
 'use strict';
-const http=require('node:http'),fs=require('node:fs/promises'),path=require('node:path');
-const {randomUUID}=require('node:crypto');
-const {run,targetsFrom}=require('./runner'),{validate}=require('./plan');
-const files=new Map([['/','index.html'],['/editor.js','editor.js'],['/style.css','style.css'],['/plan.js','plan.js'],['/example-plan.json','example-plan.json']]);
-const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json; charset=utf-8','.md':'text/markdown; charset=utf-8','.csv':'text/csv; charset=utf-8','.png':'image/png','.zip':'application/zip'};
+const http = require('node:http'),
+  fs = require('node:fs/promises'),
+  path = require('node:path');
+const { randomUUID } = require('node:crypto');
+const { run, targetsFrom } = require('./runner'),
+  { validate } = require('./plan');
+const files = new Map([
+  ['/', 'index.html'],
+  ['/editor.js', 'editor.js'],
+  ['/style.css', 'style.css'],
+  ['/plan.js', 'plan.js'],
+  ['/example-plan.json', 'example-plan.json'],
+]);
+const types = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.md': 'text/markdown; charset=utf-8',
+  '.csv': 'text/csv; charset=utf-8',
+  '.png': 'image/png',
+  '.zip': 'application/zip',
+};
 async function serve(config) {
-  const targets=targetsFrom(config.targets);
-  const jobs=new Map(),token=randomUUID();
-  let origin='',active=null,running=null,lastJob=null,lastPlan=null;
-  function send(res,status,type,body,headers={}) {
-    res.writeHead(status,{'Content-Type':type,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff',...headers});res.end(body);
+  const targets = targetsFrom(config.targets);
+  const jobs = new Map(),
+    token = randomUUID();
+  let origin = '',
+    active = null,
+    running = null,
+    lastJob = null,
+    lastPlan = null;
+  function send(res, status, type, body, headers = {}) {
+    res.writeHead(status, {
+      'Content-Type': type,
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
+      ...headers,
+    });
+    res.end(body);
   }
-  const json=(res,status,obj)=>send(res,status,types['.json'],JSON.stringify(obj));
+  const json = (res, status, obj) => send(res, status, types['.json'], JSON.stringify(obj));
   async function getPlan(req) {
-    const parts=[];let bytes=0;
-    for await(const part of req){bytes+=part.length;if(bytes>2000000)throw Error('计划超过 2 MB');parts.push(part);}
+    const parts = [];
+    let bytes = 0;
+    for await (const part of req) {
+      bytes += part.length;
+      if (bytes > 2000000) throw Error('计划超过 2 MB');
+      parts.push(part);
+    }
     return validate(JSON.parse(Buffer.concat(parts).toString('utf8')));
   }
-  const server=http.createServer(async(req,res)=>{
-    try{
-      if(req.headers.host!==new URL(origin).host){json(res,403,{error:'主机不匹配'});return;}
-      const url=new URL(req.url,origin);
-      if(req.method==='GET' && files.has(url.pathname)){
-        const name=files.get(url.pathname);send(res,200,types[path.extname(name)],await fs.readFile(path.join(__dirname,name)));return;
+  const server = http.createServer(async (req, res) => {
+    try {
+      if (req.headers.host !== new URL(origin).host) {
+        json(res, 403, { error: '主机不匹配' });
+        return;
       }
-      if(req.method==='GET' && url.pathname==='/session'){json(res,200,{token,targets,lastJob,lastPlan});return;}
-      if(req.method==='POST' && url.pathname==='/runs'){
-        if(req.headers.origin!==origin || req.headers['x-journey-token']!==token){json(res,403,{error:'请从本地工作台启动'});return;}
-        if(active){json(res,409,{error:'当前已有复验任务正在执行'});return;}
-        const plan=await getPlan(req);
-        if(active){json(res,409,{error:'当前已有复验任务正在执行'});return;}
-        const id=randomUUID(),job={id,title:plan.title,status:'running',total:targets.length*plan.cases.length,progress:[]};
-        jobs.set(id,job);active=id;lastJob=id;lastPlan=plan;
-        running=run({...config,targets,plan,onProgress:p=>job.progress.push(p)}).then(result=>{
-          job.status='done';job.directory=result.dir;
-          job.comparisons=result.report.comparisons;
-          job.results=result.report.results.map(r=>({case_id:r.case_id,version:r.version,result:r.result,reason:r.reason,screenshot:r.screenshot}));
-        }).catch(e=>{job.status='error';job.error=e.message;}).finally(()=>{active=null;running=null;});
-        json(res,202,{id});return;
+      const url = new URL(req.url, origin);
+      if (req.method === 'GET' && files.has(url.pathname)) {
+        const name = files.get(url.pathname);
+        send(res, 200, types[path.extname(name)], await fs.readFile(path.join(__dirname, name)));
+        return;
       }
-      const match=/^\/runs\/([a-f\d-]+)(?:\/(journey-evidence\.zip|report\.html|report\.md|report\.json|cases\.csv|runs\.csv|screenshots\/T\d+-C\d+(?:-S\d+)?\.png))?$/.exec(url.pathname);
-      if(req.method==='GET' && match && jobs.has(match[1])){
-        const job=jobs.get(match[1]),file=match[2];
-        if(!file){
-          const {directory,...status}=job;
-          json(res,200,status);return;
+      if (req.method === 'GET' && url.pathname === '/session') {
+        json(res, 200, { token, targets, lastJob, lastPlan });
+        return;
+      }
+      if (req.method === 'POST' && url.pathname === '/runs') {
+        if (req.headers.origin !== origin || req.headers['x-journey-token'] !== token) {
+          json(res, 403, { error: '请从本地工作台启动' });
+          return;
         }
-        if(!job.directory){json(res,409,{error:'结果尚未生成'});return;}
-        const data=await fs.readFile(path.join(job.directory,file));
-        send(res,200,types[path.extname(file)],data,/\.(png|html)$/.test(file)?{}:{'Content-Disposition':'attachment; filename="'+file+'"'});return;
+        if (active) {
+          json(res, 409, { error: '当前已有复验任务正在执行' });
+          return;
+        }
+        const plan = await getPlan(req);
+        if (active) {
+          json(res, 409, { error: '当前已有复验任务正在执行' });
+          return;
+        }
+        const id = randomUUID(),
+          job = {
+            id,
+            title: plan.title,
+            status: 'running',
+            total: targets.length * plan.cases.length,
+            progress: [],
+          };
+        jobs.set(id, job);
+        active = id;
+        lastJob = id;
+        lastPlan = plan;
+        running = run({ ...config, targets, plan, onProgress: (p) => job.progress.push(p) })
+          .then((result) => {
+            job.status = 'done';
+            job.directory = result.dir;
+            job.comparisons = result.report.comparisons;
+            job.results = result.report.results.map((r) => ({
+              case_id: r.case_id,
+              version: r.version,
+              result: r.result,
+              reason: r.reason,
+              screenshot: r.screenshot,
+            }));
+          })
+          .catch((e) => {
+            job.status = 'error';
+            job.error = e.message;
+          })
+          .finally(() => {
+            active = null;
+            running = null;
+          });
+        json(res, 202, { id });
+        return;
       }
-      json(res,404,{error:'找不到页面'});
-    }catch(error){json(res,error.code==='ENOENT'?404:400,{error:error.message});}
+      const match =
+        /^\/runs\/([a-f\d-]+)(?:\/(journey-evidence\.zip|report\.html|report\.md|report\.json|cases\.csv|runs\.csv|screenshots\/T\d+-C\d+(?:-S\d+)?\.png))?$/.exec(
+          url.pathname
+        );
+      if (req.method === 'GET' && match && jobs.has(match[1])) {
+        const job = jobs.get(match[1]),
+          file = match[2];
+        if (!file) {
+          const { directory, ...status } = job;
+          json(res, 200, status);
+          return;
+        }
+        if (!job.directory) {
+          json(res, 409, { error: '结果尚未生成' });
+          return;
+        }
+        const data = await fs.readFile(path.join(job.directory, file));
+        send(
+          res,
+          200,
+          types[path.extname(file)],
+          data,
+          /\.(png|html)$/.test(file)
+            ? {}
+            : { 'Content-Disposition': 'attachment; filename="' + file + '"' }
+        );
+        return;
+      }
+      json(res, 404, { error: '找不到页面' });
+    } catch (error) {
+      json(res, error.code === 'ENOENT' ? 404 : 400, { error: error.message });
+    }
   });
-  await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve);});
-  origin='http://127.0.0.1:'+server.address().port;
-  return {url:origin+'/',close:async()=>{await new Promise(done=>{server.close(done);server.closeIdleConnections();});if(running)await running;}};
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  origin = 'http://127.0.0.1:' + server.address().port;
+  return {
+    url: origin + '/',
+    close: async () => {
+      await new Promise((done) => {
+        server.close(done);
+        server.closeIdleConnections();
+      });
+      if (running) await running;
+    },
+  };
 }
-module.exports={serve};
+module.exports = { serve };

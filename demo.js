@@ -1,29 +1,68 @@
 'use strict';
-const http=require('node:http');
-function page(title,body) {
-  return '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+title+'</title><style>body{font:16px/1.65 system-ui,sans-serif;background:#f5f7f6;color:#20343c;margin:0}header{background:#23483f;color:white;padding:16px 5vw}main{max-width:820px;margin:36px auto;padding:25px;background:white;border:1px solid #ccd7d2}label{display:grid;margin:12px 0;gap:5px}input,textarea,button{font:inherit;padding:6px;border:1px solid #afbdb8;border-radius:4px}button{background:#2c644e;color:white;cursor:pointer}a{color:#185f54}</style><header>样书借阅 · 本地演练</header><main><h1>'+title+'</h1>'+body+'</main></html>';
+const http = require('node:http');
+function page(title, body) {
+  return (
+    '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' +
+    title +
+    '</title><style>body{font:16px/1.65 system-ui,sans-serif;background:#f5f7f6;color:#20343c;margin:0}header{background:#23483f;color:white;padding:16px 5vw}main{max-width:820px;margin:36px auto;padding:25px;background:white;border:1px solid #ccd7d2}label{display:grid;margin:12px 0;gap:5px}input,textarea,button{font:inherit;padding:6px;border:1px solid #afbdb8;border-radius:4px}button{background:#2c644e;color:white;cursor:pointer}a{color:#185f54}</style><header>样书借阅 · 本地演练</header><main><h1>' +
+    title +
+    '</h1>' +
+    body +
+    '</main></html>'
+  );
 }
 async function startDemo() {
-  const server=http.createServer((req,res)=>{
-    const url=new URL(req.url,'http://localhost');
-    const match=/^\/(baseline|candidate)\/(index|inbox|detail|ledger)\.html$/.exec(url.pathname);
-    if(!match){res.writeHead(404);res.end('Not found');return;}
-    const [,build,route]=match;
+  const server = http.createServer((req, res) => {
+    const url = new URL(req.url, 'http://localhost');
+    const match = /^\/(baseline|candidate)\/(index|inbox|detail|ledger)\.html$/.exec(url.pathname);
+    if (!match) {
+      res.writeHead(404);
+      res.end('Not found');
+      return;
+    }
+    const [, build, route] = match;
     let html;
-    if(route==='index')html=page('借阅员工作台','<a href="inbox.html">我的待办</a> · <a href="ledger.html">只读借阅台账</a>');
-    if(route==='inbox')html=page('我的待办','<p>退回待补充</p><a href="detail.html">处理样书借阅单 A-17</a>');
-    if(route==='ledger')html=page('只读借阅台账','<table aria-label="借阅记录"><thead><tr><th>编号</th><th>操作</th></tr></thead><tbody>'+
-      ['A-16','A-17'].map(id=>'<tr><td>'+id+'</td><td><button data-id="'+id+'">查看</button></td></tr>').join('')+
-      '</tbody></table><dialog id="detail" aria-label="借阅详情"><label>借阅编号<input readonly id="code"></label><button id="close">关闭</button></dialog>'+
-      '<script>const detail=document.getElementById("detail"),code=document.getElementById("code");for(const button of document.querySelectorAll("[data-id]"))button.onclick=()=>{code.value=button.dataset.id;detail.showModal()};document.getElementById("close").onclick=()=>detail.close()</script>');
-    if(route==='detail')html=page('处理退回借阅单','<label>原借阅编号<input readonly value="A-17"></label><label>补充说明<textarea id="note"></textarea></label><button id="save">保存草稿</button> <button id="send">重新提交</button><p id="message" role="status"></p><script>const note=document.getElementById("note"),message=document.getElementById("message");'+
-      (build==='candidate'?'note.value=sessionStorage.getItem("borrow-note") || "";':'')+
-      'document.getElementById("save").onclick=()=>{sessionStorage.setItem("borrow-note",note.value);message.textContent="草稿已保存"};document.getElementById("send").onclick=()=>{message.textContent=note.value.trim()?"已重新提交 A-17":"请填写补充说明"};</script>');
-    res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'});res.end(html);
+    if (route === 'index')
+      html = page(
+        '借阅员工作台',
+        '<a href="inbox.html">我的待办</a> · <a href="ledger.html">只读借阅台账</a>'
+      );
+    if (route === 'inbox')
+      html = page('我的待办', '<p>退回待补充</p><a href="detail.html">处理样书借阅单 A-17</a>');
+    if (route === 'ledger')
+      html = page(
+        '只读借阅台账',
+        '<table aria-label="借阅记录"><thead><tr><th>编号</th><th>操作</th></tr></thead><tbody>' +
+          ['A-16', 'A-17']
+            .map(
+              (id) =>
+                '<tr><td>' + id + '</td><td><button data-id="' + id + '">查看</button></td></tr>'
+            )
+            .join('') +
+          '</tbody></table><dialog id="detail" aria-label="借阅详情"><label>借阅编号<input readonly id="code"></label><button id="close">关闭</button></dialog>' +
+          '<script>const detail=document.getElementById("detail"),code=document.getElementById("code");for(const button of document.querySelectorAll("[data-id]"))button.onclick=()=>{code.value=button.dataset.id;detail.showModal()};document.getElementById("close").onclick=()=>detail.close()</script>'
+      );
+    if (route === 'detail')
+      html = page(
+        '处理退回借阅单',
+        '<label>原借阅编号<input readonly value="A-17"></label><label>补充说明<textarea id="note"></textarea></label><button id="save">保存草稿</button> <button id="send">重新提交</button><p id="message" role="status"></p><script>const note=document.getElementById("note"),message=document.getElementById("message");' +
+          (build === 'candidate' ? 'note.value=sessionStorage.getItem("borrow-note") || "";' : '') +
+          'document.getElementById("save").onclick=()=>{sessionStorage.setItem("borrow-note",note.value);message.textContent="草稿已保存"};document.getElementById("send").onclick=()=>{message.textContent=note.value.trim()?"已重新提交 A-17":"请填写补充说明"};</script>'
+      );
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+    res.end(html);
   });
-  await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve);});
-  const root='http://127.0.0.1:'+server.address().port;
-  return {targets:[{version:'演练基线',baseUrl:root+'/baseline/'},{version:'演练候选',baseUrl:root+'/candidate/'}],
-    close:()=>new Promise(done=>server.close(done))};
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  const root = 'http://127.0.0.1:' + server.address().port;
+  return {
+    targets: [
+      { version: '演练基线', baseUrl: root + '/baseline/' },
+      { version: '演练候选', baseUrl: root + '/candidate/' },
+    ],
+    close: () => new Promise((done) => server.close(done)),
+  };
 }
-module.exports={startDemo};
+module.exports = { startDemo };

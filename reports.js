@@ -1,77 +1,155 @@
 'use strict';
-const fs=require('node:fs/promises'),path=require('node:path');
-const {createWriteStream}=require('node:fs');
-const {pipeline}=require('node:stream/promises');
-const {ZipFile}=require('yazl');
-const {html}=require('./html-report');
-const {createHash}=require('node:crypto');
-const {describeStep}=require('./plan');
+const fs = require('node:fs/promises'),
+  path = require('node:path');
+const { createWriteStream } = require('node:fs');
+const { pipeline } = require('node:stream/promises');
+const { ZipFile } = require('yazl');
+const { html } = require('./html-report');
+const { createHash } = require('node:crypto');
+const { describeStep } = require('./plan');
 function revision(item) {
   function ordered(value) {
-    if(Array.isArray(value))return value.map(ordered);
-    if(value && typeof value==='object')return Object.fromEntries(Object.keys(value).sort().map(k=>[k,ordered(value[k])]));
+    if (Array.isArray(value)) return value.map(ordered);
+    if (value && typeof value === 'object')
+      return Object.fromEntries(
+        Object.keys(value)
+          .sort()
+          .map((k) => [k, ordered(value[k])])
+      );
     return value;
   }
-  const steps=ordered(item.steps);
-  const behavior=JSON.stringify([item.requirement_id,item.case_id,item.scenario,steps]);
-  return createHash('sha256').update(behavior,'utf8').digest('hex');
+  const steps = ordered(item.steps);
+  const behavior = JSON.stringify([item.requirement_id, item.case_id, item.scenario, steps]);
+  return createHash('sha256').update(behavior, 'utf8').digest('hex');
 }
 function csv(rows) {
-  return '\uFEFF'+rows.map(row=>row.map(value=>{
-    let s=String(value);
-    if(/^\s*[=+@-]/.test(s))s="'"+s;
-    return '"'+s.replaceAll('"','""')+'"';
-  }).join(',')).join('\r\n')+'\r\n';
+  return (
+    '\uFEFF' +
+    rows
+      .map((row) =>
+        row
+          .map((value) => {
+            let s = String(value);
+            if (/^\s*[=+@-]/.test(s)) s = "'" + s;
+            return '"' + s.replaceAll('"', '""') + '"';
+          })
+          .join(',')
+      )
+      .join('\r\n') +
+    '\r\n'
+  );
 }
 function escape(value) {
-  return String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
-    .replace(/([\\`*_{}\[\]()|])/g,'\\$1').replace(/[\r\n]+/g,' ');
+  return String(value)
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replace(/([\\`*_{}\[\]()|])/g, '\\$1')
+    .replace(/[\r\n]+/g, ' ');
 }
 function markdown(report) {
-  const out=['# '+escape(report.title),'','浏览器　'+escape(report.browser)+' '+escape(report.browserVersion),'','执行时间　'+report.startedAt,'',
-    '本次记录浏览器实际执行的步骤、断言和到达的页面。业务签收由需求负责人核对。',''];
-  if(report.comparisons?.length) {
-    out.push('## 同一路径的版本对照','','| 用例 | 基线 | 对照版 | 本轮观察 |','| --- | --- | --- | --- |');
-    for(const c of report.comparisons)out.push('| '+[c.case_id,c.baseline+' · '+c.before,c.candidate+' · '+c.after,c.outcome].map(escape).join(' | ')+' |');
+  const out = [
+    '# ' + escape(report.title),
+    '',
+    '浏览器　' + escape(report.browser) + ' ' + escape(report.browserVersion),
+    '',
+    '执行时间　' + report.startedAt,
+    '',
+    '本次记录浏览器实际执行的步骤、断言和到达的页面。业务签收由需求负责人核对。',
+    '',
+  ];
+  if (report.comparisons?.length) {
+    out.push(
+      '## 同一路径的版本对照',
+      '',
+      '| 用例 | 基线 | 对照版 | 本轮观察 |',
+      '| --- | --- | --- | --- |'
+    );
+    for (const c of report.comparisons)
+      out.push(
+        '| ' +
+          [c.case_id, c.baseline + ' · ' + c.before, c.candidate + ' · ' + c.after, c.outcome]
+            .map(escape)
+            .join(' | ') +
+          ' |'
+      );
     out.push('');
   }
-  for(const r of report.results){
-    out.push('## '+escape(r.version)+' · '+escape(r.case_id)+' · '+r.result,'',
-      '需求　'+escape(r.requirement_id)+'　场景　'+escape(r.scenario),'','到达页面　'+escape(r.url || '未进入页面'),'',
-      '| 步骤 | 操作 | 目标或预期 | 执行结果 |','| --- | --- | --- | --- |');
-    for(const s of r.steps){
-      const description=describeStep(s.step);
-      out.push('| '+s.number+' | '+escape(s.label)+' | '+escape(description)+' | '+s.status+(s.screenshot?' [画面]('+s.screenshot+')':'')+' |');
+  for (const r of report.results) {
+    out.push(
+      '## ' + escape(r.version) + ' · ' + escape(r.case_id) + ' · ' + r.result,
+      '',
+      '需求　' + escape(r.requirement_id) + '　场景　' + escape(r.scenario),
+      '',
+      '到达页面　' + escape(r.url || '未进入页面'),
+      '',
+      '| 步骤 | 操作 | 目标或预期 | 执行结果 |',
+      '| --- | --- | --- | --- |'
+    );
+    for (const s of r.steps) {
+      const description = describeStep(s.step);
+      out.push(
+        '| ' +
+          s.number +
+          ' | ' +
+          escape(s.label) +
+          ' | ' +
+          escape(description) +
+          ' | ' +
+          s.status +
+          (s.screenshot ? ' [画面](' + s.screenshot + ')' : '') +
+          ' |'
+      );
     }
-    if(r.reason)out.push('','停止原因　'+escape(r.reason));
-    if(r.screenshot)out.push('','[查看实际页面]('+r.screenshot+')');
-    else if(r.captureError)out.push('','截图未保存　'+escape(r.captureError));
+    if (r.reason) out.push('', '停止原因　' + escape(r.reason));
+    if (r.screenshot) out.push('', '[查看实际页面](' + r.screenshot + ')');
+    else if (r.captureError) out.push('', '截图未保存　' + escape(r.captureError));
     out.push('');
   }
   return out.join('\n');
 }
-async function writeReports(dir,plan,report) {
-  const revisions=new Map(plan.cases.map(c=>[c.case_id,revision(c)]));
-  const runId=path.basename(dir);
-  report.run_id=runId;
-  for(const r of report.results)r.case_revision=revisions.get(r.case_id);
-  await fs.writeFile(path.join(dir,'cases.csv'),csv([['case_id','requirement_id','scenario','case_revision'],...plan.cases.map(c=>[c.case_id,c.requirement_id,c.scenario,revisions.get(c.case_id)])]));
-  await fs.writeFile(path.join(dir,'runs.csv'),csv([['case_id','version','result','evidence','case_revision','run_id'],...report.results.map(r=>[r.case_id,r.version,r.result,r.evidence,r.case_revision,runId])]));
-  await fs.writeFile(path.join(dir,'report.md'),markdown(report));
-  await fs.writeFile(path.join(dir,'report.html'),html(report));
-  await fs.writeFile(path.join(dir,'report.json'),JSON.stringify(report,null,2)+'\n');
-  const zip=new ZipFile();
-  const artifacts=['report.html','report.md','report.json','cases.csv','runs.csv'];
-  for(const r of report.results) {
-    if(r.screenshot)artifacts.push(r.screenshot);
-    for(const s of r.steps)if(s.screenshot)artifacts.push(s.screenshot);
+async function writeReports(dir, plan, report) {
+  const revisions = new Map(plan.cases.map((c) => [c.case_id, revision(c)]));
+  const runId = path.basename(dir);
+  report.run_id = runId;
+  for (const r of report.results) r.case_revision = revisions.get(r.case_id);
+  await fs.writeFile(
+    path.join(dir, 'cases.csv'),
+    csv([
+      ['case_id', 'requirement_id', 'scenario', 'case_revision'],
+      ...plan.cases.map((c) => [c.case_id, c.requirement_id, c.scenario, revisions.get(c.case_id)]),
+    ])
+  );
+  await fs.writeFile(
+    path.join(dir, 'runs.csv'),
+    csv([
+      ['case_id', 'version', 'result', 'evidence', 'case_revision', 'run_id'],
+      ...report.results.map((r) => [
+        r.case_id,
+        r.version,
+        r.result,
+        r.evidence,
+        r.case_revision,
+        runId,
+      ]),
+    ])
+  );
+  await fs.writeFile(path.join(dir, 'report.md'), markdown(report));
+  await fs.writeFile(path.join(dir, 'report.html'), html(report));
+  await fs.writeFile(path.join(dir, 'report.json'), JSON.stringify(report, null, 2) + '\n');
+  const zip = new ZipFile();
+  const artifacts = ['report.html', 'report.md', 'report.json', 'cases.csv', 'runs.csv'];
+  for (const r of report.results) {
+    if (r.screenshot) artifacts.push(r.screenshot);
+    for (const s of r.steps) if (s.screenshot) artifacts.push(s.screenshot);
   }
-  for(const file of artifacts)zip.addFile(path.join(dir,file),file);
-  const archive=path.join(dir,'journey-evidence.zip');
-  const stream=zip.outputStream;
-  zip.on('error',error=>stream.destroy(error));
-  const finished=pipeline(stream,createWriteStream(archive+'.tmp',{flags:'wx'}));
+  for (const file of artifacts) zip.addFile(path.join(dir, file), file);
+  const archive = path.join(dir, 'journey-evidence.zip');
+  const stream = zip.outputStream;
+  zip.on('error', (error) => stream.destroy(error));
+  const finished = pipeline(stream, createWriteStream(archive + '.tmp', { flags: 'wx' }));
   zip.end();
-  await finished;await fs.rename(archive+'.tmp',archive);
+  await finished;
+  await fs.rename(archive + '.tmp', archive);
 }
-module.exports={csv,markdown,writeReports,revision};
+module.exports = { csv, markdown, writeReports, revision };

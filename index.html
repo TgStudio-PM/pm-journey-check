@@ -1,12 +1,58 @@
 <!doctype html>
-<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>原型路径复验</title><link rel="stylesheet" href="style.css">
-<header><b>原型路径复验</b><div><button id="import">打开计划</button><input type="file" id="file" accept=".json" hidden><button id="save">保存计划 JSON</button></div></header>
-<main><h1>按产品经理的操作路径复验原型</h1>
-<label>计划名称<input id="title"></label><p id="status" role="status" aria-live="polite"></p>
-<div class="layout"><aside><h2>验收用例</h2><div id="cases"></div><button id="addCase">添加用例</button></aside>
-<section><div class="bar"><h2>操作与预期结果</h2><button id="copy" class="quiet">复制用例</button><button id="dropCase" class="quiet">移除用例</button></div>
-<div class="pair"><label>用例编号<input id="caseId"></label><label>需求编号<input id="reqId"></label></div>
-<label>场景说明<input id="scenario"></label><ol id="steps"></ol><div class="bar"><label>新增步骤<select id="newAction"></select></label><button id="addStep">添加步骤</button></div></section></div>
-<section id="execution"><h2>执行复验</h2><ul id="targets"></ul><button id="run" disabled>运行当前计划</button><p id="job" aria-live="polite"></p><div id="artifacts"></div><div id="outcomes"></div></section>
-</main><script src="plan.js"></script><script src="editor.js"></script></html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>原型路径复验</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header>
+      <b>原型路径复验</b>
+      <div>
+        <button id="import">打开计划</button
+        ><input type="file" id="file" accept=".json" hidden /><button id="save">
+          保存计划 JSON
+        </button>
+      </div>
+    </header>
+    <main>
+      <h1>按产品经理的操作路径复验原型</h1>
+      <label>计划名称<input id="title" /></label>
+      <p id="status" role="status" aria-live="polite"></p>
+      <div class="layout">
+        <aside>
+          <h2>验收用例</h2>
+          <div id="cases"></div>
+          <button id="addCase">添加用例</button>
+        </aside>
+        <section>
+          <div class="bar">
+            <h2>操作与预期结果</h2>
+            <button id="copy" class="quiet">复制用例</button
+            ><button id="dropCase" class="quiet">移除用例</button>
+          </div>
+          <div class="pair">
+            <label>用例编号<input id="caseId" /></label><label>需求编号<input id="reqId" /></label>
+          </div>
+          <label>场景说明<input id="scenario" /></label>
+          <ol id="steps"></ol>
+          <div class="bar">
+            <label>新增步骤<select id="newAction"></select></label
+            ><button id="addStep">添加步骤</button>
+          </div>
+        </section>
+      </div>
+      <section id="execution">
+        <h2>执行复验</h2>
+        <ul id="targets"></ul>
+        <button id="run" disabled>运行当前计划</button>
+        <p id="job" aria-live="polite"></p>
+        <div id="artifacts"></div>
+        <div id="outcomes"></div>
+      </section>
+    </main>
+    <script src="plan.js"></script>
+    <script src="editor.js"></script>
+  </body>
+</html>
