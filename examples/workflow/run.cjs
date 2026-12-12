@@ -139,9 +139,18 @@ async function walkthrough(parent, output, channel = 'auto') {
     ['passed', 'failed', 'passed', 'passed']
   );
   await fs.copyFile(artifact('requirements.csv'), path.join(result.dir, 'requirements.csv'));
-  const args = [result.dir, '演练候选', 'json', '--compare-to', '演练基线'];
+  const args = [
+    result.dir,
+    '演练候选',
+    'json',
+    '--compare-to',
+    '演练基线',
+    '--evidence-dir',
+    result.dir,
+  ];
   const diagnosis = JSON.parse((await cli(audit, args)).stdout);
   assert.equal(diagnosis.evidenced, 2);
+  assert.equal(diagnosis.attachments.matched, 2);
   assert.deepEqual(diagnosis.issues, []);
   const recovered = diagnosis.comparison.entries.find((c) => c.caseId === 'C-02');
   assert.equal(recovered.match, '相同路径版本');
@@ -149,7 +158,17 @@ async function walkthrough(parent, output, channel = 'auto') {
   await fs.writeFile(artifact('audit.json'), JSON.stringify(diagnosis, null, 2) + '\n');
   await fs.writeFile(
     artifact('audit.md'),
-    (await cli(audit, [result.dir, '演练候选', 'md', '--compare-to', '演练基线'])).stdout
+    (
+      await cli(audit, [
+        result.dir,
+        '演练候选',
+        'md',
+        '--compare-to',
+        '演练基线',
+        '--evidence-dir',
+        result.dir,
+      ])
+    ).stdout
   );
   const relative = path.relative(dir, result.dir).split(path.sep).join('/');
   const summary = [

@@ -46,6 +46,8 @@ npm start
 
 两张表也保留 case_revision。它由用例、关联需求、场景及有序步骤生成。两轮同号用例的步骤或预期发生变化时，可据此区分。runs.csv 的 run_id 对应本轮证据目录，汇总多轮记录后可定位所属批次。
 
+证据包 report.json 的 screenshotSha256 记录每张最终截图与步骤截图的 SHA-256。接收方可在验收数据诊断中选择解压目录，定位漏传画面、不同批次的表或与打包时字节不同的画面。
+
 ```sh
 node cli.js run --plan examples/audit-plan.json --targets examples/targets.json
 node cli.js demo --browser chrome

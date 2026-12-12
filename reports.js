@@ -149,13 +149,19 @@ async function writeReports(dir, plan, report) {
   );
   await fs.writeFile(path.join(dir, 'report.md'), markdown(report));
   await fs.writeFile(path.join(dir, 'report.html'), html(report));
-  await fs.writeFile(path.join(dir, 'report.json'), JSON.stringify(report, null, 2) + '\n');
   const zip = new ZipFile();
   const artifacts = ['report.html', 'report.md', 'report.json', 'cases.csv', 'runs.csv'];
   for (const r of report.results) {
     if (r.screenshot) artifacts.push(r.screenshot);
     for (const s of r.steps) if (s.screenshot) artifacts.push(s.screenshot);
   }
+  report.screenshotSha256 = {};
+  for (const file of artifacts.filter((name) => name.startsWith('screenshots/'))) {
+    report.screenshotSha256[file] = createHash('sha256')
+      .update(await fs.readFile(path.join(dir, file)))
+      .digest('hex');
+  }
+  await fs.writeFile(path.join(dir, 'report.json'), JSON.stringify(report, null, 2) + '\n');
   for (const file of artifacts) zip.addFile(path.join(dir, file), file);
   const archive = path.join(dir, 'journey-evidence.zip');
   const stream = zip.outputStream;
