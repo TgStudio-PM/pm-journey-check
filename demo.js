@@ -6,12 +6,16 @@ function page(title,body) {
 async function startDemo() {
   const server=http.createServer((req,res)=>{
     const url=new URL(req.url,'http://localhost');
-    const match=/^\/(baseline|candidate)\/(index|inbox|detail)\.html$/.exec(url.pathname);
+    const match=/^\/(baseline|candidate)\/(index|inbox|detail|ledger)\.html$/.exec(url.pathname);
     if(!match){res.writeHead(404);res.end('Not found');return;}
     const [,build,route]=match;
     let html;
-    if(route==='index')html=page('借阅员工作台','<a href="inbox.html">我的待办</a>');
+    if(route==='index')html=page('借阅员工作台','<a href="inbox.html">我的待办</a> · <a href="ledger.html">只读借阅台账</a>');
     if(route==='inbox')html=page('我的待办','<p>退回待补充</p><a href="detail.html">处理样书借阅单 A-17</a>');
+    if(route==='ledger')html=page('只读借阅台账','<table aria-label="借阅记录"><thead><tr><th>编号</th><th>操作</th></tr></thead><tbody>'+
+      ['A-16','A-17'].map(id=>'<tr><td>'+id+'</td><td><button data-id="'+id+'">查看</button></td></tr>').join('')+
+      '</tbody></table><dialog id="detail" aria-label="借阅详情"><label>借阅编号<input readonly id="code"></label><button id="close">关闭</button></dialog>'+
+      '<script>const detail=document.getElementById("detail"),code=document.getElementById("code");for(const button of document.querySelectorAll("[data-id]"))button.onclick=()=>{code.value=button.dataset.id;detail.showModal()};document.getElementById("close").onclick=()=>detail.close()</script>');
     if(route==='detail')html=page('处理退回借阅单','<label>原借阅编号<input readonly value="A-17"></label><label>补充说明<textarea id="note"></textarea></label><button id="save">保存草稿</button> <button id="send">重新提交</button><p id="message" role="status"></p><script>const note=document.getElementById("note"),message=document.getElementById("message");'+
       (build==='candidate'?'note.value=sessionStorage.getItem("borrow-note") || "";':'')+
       'document.getElementById("save").onclick=()=>{sessionStorage.setItem("borrow-note",note.value);message.textContent="草稿已保存"};document.getElementById("send").onclick=()=>{message.textContent=note.value.trim()?"已重新提交 A-17":"请填写补充说明"};</script>');

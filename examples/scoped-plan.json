@@ -1,0 +1,87 @@
+{
+  "schema": 1,
+  "title": "只读台账 · 区分同名行内操作",
+  "cases": [
+    {
+      "case_id": "C-ROW-01",
+      "requirement_id": "BR-003",
+      "scenario": "从 A-17 所在行打开详情，核对只读编号且无提交入口",
+      "steps": [
+        {
+          "action": "visit",
+          "path": "index.html"
+        },
+        {
+          "action": "click",
+          "role": "link",
+          "name": "只读借阅台账"
+        },
+        {
+          "action": "click",
+          "role": "button",
+          "name": "查看",
+          "within": [
+            {
+              "role": "table",
+              "name": "借阅记录"
+            },
+            {
+              "role": "row",
+              "cell": "A-17"
+            }
+          ]
+        },
+        {
+          "action": "expectValue",
+          "label": "借阅编号",
+          "value": "A-17",
+          "within": [
+            {
+              "role": "dialog",
+              "name": "借阅详情"
+            }
+          ]
+        },
+        {
+          "action": "expectState",
+          "role": "textbox",
+          "name": "借阅编号",
+          "state": "readonly",
+          "within": [
+            {
+              "role": "dialog",
+              "name": "借阅详情"
+            }
+          ]
+        },
+        {
+          "action": "expectHidden",
+          "role": "button",
+          "name": "提交",
+          "within": [
+            {
+              "role": "dialog",
+              "name": "借阅详情"
+            }
+          ]
+        },
+        {
+          "action": "click",
+          "role": "button",
+          "name": "关闭",
+          "within": [
+            {
+              "role": "dialog",
+              "name": "借阅详情"
+            }
+          ]
+        },
+        {
+          "action": "expectRole",
+          "role": "heading",
+          "name": "只读借阅台账"
+        }
+      ]
+    }
+  ]
+}

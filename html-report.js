@@ -1,4 +1,5 @@
 'use strict';
+const {describeStep}=require('./plan');
 function text(value) {
   return String(value ?? '').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 }
@@ -10,7 +11,7 @@ function screenshot(file,label) {
 }
 function section(r) {
   const rows=r.steps.map(s=>{
-    const args=Object.entries(s.step).filter(([k])=>k!=='action').map(([k,v])=>k+'='+v).join('，');
+    const args=describeStep(s.step);
     return '<tr><td>'+s.number+'</td><td>'+text(s.label)+'</td><td>'+text(args)+'</td><td>'+text(s.status)+'</td><td>'+screenshot(s.screenshot,'查看步骤画面')+'</td></tr>';
   }).join('');
   return '<details id="'+text(r.id)+'" '+(r.result==='passed'?'':'open')+'><summary>'+text(r.version)+' · '+text(r.case_id)+' · '+text(r.result)+'</summary><p>'+text(r.scenario)+'　需求 '+text(r.requirement_id)+'</p><p>实际页面　'+text(r.url || '未进入页面')+'</p><div class="scroll"><table><thead><tr><th>步骤</th><th>操作</th><th>目标或预期</th><th>结果</th><th>证据</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+

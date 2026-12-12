@@ -31,13 +31,44 @@ function renderSteps() {
     bar.append(name,tools);li.append(bar);
     const fields=document.createElement('div');fields.className='fields';
     for(const [key,title] of JourneyPlan.actions[s.action].fields) {
-      const label=document.createElement('label'),input=document.createElement(key==='role'?'select':'input');
+      const label=document.createElement('label'),input=document.createElement(['role','state'].includes(key)?'select':'input');
       if(key==='role')for(const role of JourneyPlan.roles)input.add(new Option(role,role));
+      if(key==='state')for(const state of JourneyPlan.states)input.add(new Option(state,state));
       input.value=s[key] ?? '';input.setAttribute('aria-label','第 '+(i+1)+' 步 '+title);
       input.oninput=()=>{s[key]=input.value;change();};label.append(title,input);fields.append(label);
     }
-    li.append(fields);return li;
+    li.append(fields);
+    if(JourneyPlan.canScope(s.action))li.append(scopeEditor(s,i));
+    return li;
   }));
+}
+function scopeEditor(step,index) {
+  const details=document.createElement('details'),title=document.createElement('summary'),body=document.createElement('div');
+  const count=step.within?.length || 0;
+  title.textContent='限定操作范围'+(count?' · '+count+' 层':'（可选）');
+  details.append(title,body);
+  const refresh=()=>{
+    body.replaceChildren();title.textContent='限定操作范围'+(step.within?.length?' · '+step.within.length+' 层':'（可选）');
+    for(const [n,scope] of (step.within || []).entries()){
+      const group=document.createElement('div'),label=document.createElement('label'),role=document.createElement('select');
+      group.className='fields';
+      for(const value of JourneyPlan.scopeRoles)role.add(new Option(value,value));
+      role.value=scope.role;label.append('第 '+(n+1)+' 层范围角色',role);
+      const valueLabel=document.createElement('label'),value=document.createElement('input');
+      const field=scope.role==='row'?'cell':'name';
+      value.value=scope[field];valueLabel.append(field==='cell'?'行内唯一单元格文字':'范围完整名称',value);
+      value.oninput=()=>{scope[field]=value.value;change();};
+      role.onchange=()=>{step.within[n]={role:role.value,[role.value==='row'?'cell':'name']:value.value};change();refresh();};
+      const remove=stepButton('移除范围','移除第 '+(index+1)+' 步第 '+(n+1)+' 层范围',()=>{
+        step.within.splice(n,1);if(!step.within.length)delete step.within;change();refresh();
+      });
+      group.append(label,valueLabel,remove);body.append(group);
+    }
+    body.append(stepButton('添加范围','为第 '+(index+1)+' 步添加范围',()=>{
+      (step.within ||= []).push({role:'dialog',name:''});change();refresh();
+    }));
+  };
+  refresh();return details;
 }
 function render() {
   el('title').value=plan.title;el('caseId').value=current().case_id;el('reqId').value=current().requirement_id;el('scenario').value=current().scenario;
@@ -48,7 +79,7 @@ el('title').oninput=()=>{plan.title=el('title').value;change();};
 for(const [action,definition] of Object.entries(JourneyPlan.actions))el('newAction').add(new Option(definition.label,action));
 el('addStep').onclick=()=>{
   const action=el('newAction').value,s={action};
-  for(const [key] of JourneyPlan.actions[action].fields)s[key]=key==='role'?'button':key==='path'?'index.html':'';
+  for(const [key] of JourneyPlan.actions[action].fields)s[key]=key==='role'?'button':key==='state'?'enabled':key==='path'?'index.html':'';
   current().steps.push(s);change();renderSteps();el('steps').lastElementChild?.querySelector('input,select')?.focus();
 };
 el('addCase').onclick=()=>{plan.cases.push(blankCase(nextId()));selected=plan.cases.length-1;change();render();el('reqId').focus();};

@@ -5,8 +5,14 @@ const {pipeline}=require('node:stream/promises');
 const {ZipFile}=require('yazl');
 const {html}=require('./html-report');
 const {createHash}=require('node:crypto');
+const {describeStep}=require('./plan');
 function revision(item) {
-  const steps=item.steps.map(step=>Object.fromEntries(Object.keys(step).sort().map(k=>[k,step[k]])));
+  function ordered(value) {
+    if(Array.isArray(value))return value.map(ordered);
+    if(value && typeof value==='object')return Object.fromEntries(Object.keys(value).sort().map(k=>[k,ordered(value[k])]));
+    return value;
+  }
+  const steps=ordered(item.steps);
   const behavior=JSON.stringify([item.requirement_id,item.case_id,item.scenario,steps]);
   return createHash('sha256').update(behavior,'utf8').digest('hex');
 }
@@ -34,7 +40,7 @@ function markdown(report) {
       '需求　'+escape(r.requirement_id)+'　场景　'+escape(r.scenario),'','到达页面　'+escape(r.url || '未进入页面'),'',
       '| 步骤 | 操作 | 目标或预期 | 执行结果 |','| --- | --- | --- | --- |');
     for(const s of r.steps){
-      const description=Object.entries(s.step).filter(([k])=>k!=='action').map(([k,v])=>k+'='+v).join('，');
+      const description=describeStep(s.step);
       out.push('| '+s.number+' | '+escape(s.label)+' | '+escape(description)+' | '+s.status+(s.screenshot?' [画面]('+s.screenshot+')':'')+' |');
     }
     if(r.reason)out.push('','停止原因　'+escape(r.reason));

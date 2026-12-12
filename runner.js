@@ -34,10 +34,27 @@ async function launch(channel) {
   }
   throw Error('无法启动 Chrome、Edge 或 Playwright Chromium，请安装其中一个浏览器。');
 }
+async function scopeFor(page,scopes,timeout) {
+  let root=page;
+  for(const scope of scopes || []) {
+    if(scope.role==='row') {
+      const options={name:scope.cell,exact:true};
+      const cell=page.getByRole('cell',options).or(page.getByRole('rowheader',options)).or(page.getByRole('gridcell',options));
+      root=root.getByRole('row').filter({has:cell});
+    }else root=root.getByRole(scope.role,{name:scope.name,exact:true});
+    try{await root.waitFor({state:'visible',timeout});}
+    catch(error) {
+      const blocked=Error('未能唯一定位操作范围「'+(scope.cell || scope.name)+'」。'+error.message);
+      blocked.journeyResult='blocked';throw blocked;
+    }
+  }
+  return root;
+}
 async function step(page,s,base,timeout) {
-  const byLabel=()=>page.getByLabel(s.label,{exact:true});
-  const selection=()=>page.getByRole('combobox',{name:s.label,exact:true}).or(page.getByRole('listbox',{name:s.label,exact:true})).or(byLabel());
-  const byRole=()=>page.getByRole(s.role,{name:s.name,exact:true});
+  const root=await scopeFor(page,s.within,timeout);
+  const byLabel=()=>root.getByLabel(s.label,{exact:true});
+  const selection=()=>root.getByRole('combobox',{name:s.label,exact:true}).or(root.getByRole('listbox',{name:s.label,exact:true})).or(byLabel());
+  const byRole=()=>root.getByRole(s.role,{name:s.name,exact:true});
   switch (s.action) {
     case 'visit': {
       const response=await page.goto(new URL(s.path,base).href,{waitUntil:'domcontentloaded',timeout});
@@ -52,7 +69,22 @@ async function step(page,s,base,timeout) {
     case 'back': await page.goBack({waitUntil:'domcontentloaded',timeout});return;
     case 'reload': await page.reload({waitUntil:'domcontentloaded',timeout});return;
     case 'expectRole': await byRole().waitFor({state:'visible',timeout});return;
-    case 'expectText': await page.getByText(s.text,{exact:true}).waitFor({state:'visible',timeout});return;
+    case 'expectText': await root.getByText(s.text,{exact:true}).waitFor({state:'visible',timeout});return;
+    case 'expectHidden': await byRole().waitFor({state:'hidden',timeout});return;
+    case 'expectState': {
+      const control=byRole();await control.waitFor({state:'visible',timeout});
+      const deadline=Date.now()+timeout;
+      do {
+        const opts={timeout:Math.max(1,deadline-Date.now())};
+        let actual;
+        if(s.state==='enabled' || s.state==='disabled')actual=(await control.isEnabled(opts))?'enabled':'disabled';
+        else if(s.state==='checked' || s.state==='unchecked')actual=(await control.isChecked(opts))?'checked':'unchecked';
+        else actual=(await control.isEditable(opts))?'editable':(await control.isEnabled(opts))?'readonly':'disabled';
+        if(actual===s.state)return;
+        if(Date.now()>=deadline)throw Error('预期控件为 '+s.state+'，实际为 '+actual);
+        await new Promise(done=>setTimeout(done,75));
+      }while(true);
+    }
     case 'expectPath': await page.waitForURL(new URL(s.path,base).href,{timeout,waitUntil:'domcontentloaded'});return;
     case 'expectValue': {
       const field=selection();
@@ -89,7 +121,7 @@ async function runCase(browser,target,item,index,dir,timeout,capture) {
         await step(page,s,target.baseUrl,timeout);
         entry.status='passed';
       } catch(error) {
-        result.result=s.action.startsWith('expect')?'failed':'blocked';
+        result.result=error.journeyResult || (s.action.startsWith('expect')?'failed':'blocked');
         entry.status=result.result;
         result.reason=error.message.replace(/\u001b\[[0-9;]*m/g,'').slice(0,1800);
         break;

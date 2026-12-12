@@ -13,9 +13,14 @@
     expectText:{label:'核对可见文本',fields:[['text','完整可见文本']]},
     expectValue:{label:'核对字段值',fields:[['label','字段标签'],['value','预期值']]},
     expectRole:{label:'核对控件可见',fields:[['role','控件角色'],['name','可见名称']]},
+    expectHidden:{label:'核对控件不可见',fields:[['role','控件角色'],['name','可见名称']]},
+    expectState:{label:'核对控件状态',fields:[['role','控件角色'],['name','可见名称'],['state','预期状态']]},
     expectPath:{label:'核对页面路径',fields:[['path','相对路径']]}
   };
-  const roles=['button','link','heading','tab','checkbox','radio','textbox','combobox','menuitem'];
+  const roles=['button','link','heading','tab','checkbox','radio','textbox','combobox','menuitem','option','treeitem','switch','spinbutton','cell','rowheader'];
+  const states=['enabled','disabled','editable','readonly','checked','unchecked'];
+  const scopeRoles=['dialog','table','region','group','form','row'];
+  const canScope=action=>!['visit','back','reload','expectPath'].includes(action);
   const isObject=v=>v!==null && typeof v==='object' && !Array.isArray(v);
   function required(v,label) {
     if(typeof v!=='string' || !v.trim())throw Error('请填写'+label);
@@ -52,18 +57,32 @@
         try{
           if(!isObject(s) || !Object.hasOwn(actions,s.action))throw Error('未知操作');
           const fields=actions[s.action].fields;
-          keys(s,['action',...fields.map(([key])=>key)],'步骤');
+          keys(s,['action',...fields.map(([key])=>key),...(canScope(s.action)?['within']:[])],'步骤');
           for(const [key,label] of fields){
             if(key==='value' && ['fill','expectValue'].includes(s.action)){if(typeof s[key]!=='string')throw Error('字段值须为文本');}
             else required(s[key],label);
           }
           if(s.path!==undefined)relativePath(s.path);
           if(s.role!==undefined && !roles.includes(s.role))throw Error('控件角色不在可选范围内');
+          if(s.state!==undefined && !states.includes(s.state))throw Error('预期控件状态无效');
+          if(s.within!==undefined) {
+            if(!Array.isArray(s.within))throw Error('操作范围须为列表');
+            for(const scope of s.within) {
+              if(!isObject(scope) || !scopeRoles.includes(scope.role))throw Error('范围角色无效');
+              const field=scope.role==='row'?'cell':'name';
+              keys(scope,['role',field],'操作范围');required(scope[field],scope.role==='row'?'定位行的单元格内容':'范围名称');
+            }
+          }
         }catch(error){throw Error(c.case_id+' 第 '+(j+1)+' 步 · '+error.message);}
       }
     }
     return plan;
   }
-  const api={actions,roles,validate};
+  function describeStep(step) {
+    const scope=(step.within || []).map(s=>s.role==='row'?'单元格「'+s.cell+'」所在行':s.role+'「'+s.name+'」').join(' → ');
+    const fields=actions[step.action]?.fields || [];
+    return [scope?'范围 '+scope:'',...fields.map(([key,label])=>label+'「'+step[key]+'」')].filter(Boolean).join('，');
+  }
+  const api={actions,roles,states,scopeRoles,canScope,validate,describeStep};
   if(typeof module!=='undefined' && module.exports)module.exports=api;else globalThis.JourneyPlan=api;
 })();
