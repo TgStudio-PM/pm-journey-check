@@ -10,7 +10,7 @@ const help = `本地原型路径复验
   node cli.js run --plan plan.json --targets targets.json [--output journey-results] [--browser auto] [--timeout 5000]
 
 studio 启动可视工作台。未提供 targets 时会连接内置虚构演练原型。
-run 在本机独立浏览器中执行每个版本、每条用例，保存报告和截图。
+run 在本机独立浏览器中执行每个版本、每条用例，保存报告和截图。run/demo 可重复使用 --case 编号 只复验选定用例。
 退出码：0 全部核对通过，1 至少一条用例失败或阻塞，2 参数、环境或启动失败。`;
 function args(argv) {
   const [command, ...rest] = argv,
@@ -26,6 +26,15 @@ function args(argv) {
   for (let i = 0; i < rest.length; i += 2) {
     const key = rest[i].slice(2),
       value = rest[i + 1];
+    if (
+      rest[i] === '--case' &&
+      ['run', 'demo'].includes(command) &&
+      value &&
+      !value.startsWith('--')
+    ) {
+      (options.caseIds ||= []).push(value);
+      continue;
+    }
     if (
       !rest[i].startsWith('--') ||
       !(allowed.includes(key) || key === 'capture') ||
@@ -73,6 +82,7 @@ async function main(argv) {
       channel,
       timeout,
       capture,
+      caseIds: options.caseIds,
       output,
       onProgress: (p) => console.log(p.version + ' / ' + p.case_id + ' / ' + p.result),
     });

@@ -14,6 +14,35 @@ let plan = { schema: 1, title: '原型路径复验', cases: [blankCase('C-01')] 
   dirty = false,
   session = null;
 const current = () => plan.cases[selected];
+let runSelection = new Set(),
+  previousStops = [];
+function executionChoices() {
+  const items = plan.cases.filter((c) => runSelection.has(c));
+  runSelection = new Set(items);
+  el('runCases').hidden = el('rangeMode').value !== 'subset';
+  el('runChoices').replaceChildren(
+    ...plan.cases.map((c) => {
+      const line = document.createElement('label'),
+        box = document.createElement('input');
+      box.type = 'checkbox';
+      box.checked = runSelection.has(c);
+      box.onchange = () => {
+        if (box.checked) runSelection.add(c);
+        else runSelection.delete(c);
+      };
+      line.append(box, c.case_id + ' · ' + (c.scenario || '待填写场景'));
+      return line;
+    })
+  );
+  el('retryStopped').hidden = !plan.cases.some((c) => previousStops.includes(c.case_id));
+}
+el('rangeMode').onchange = executionChoices;
+el('retryStopped').onclick = () => {
+  el('rangeMode').value = 'subset';
+  runSelection = new Set(plan.cases.filter((c) => previousStops.includes(c.case_id)));
+  executionChoices();
+  message('已按上一轮记录勾选编号。可调整后按当前计划重新执行。');
+};
 const message = (text) => {
   el('status').textContent = text;
 };
@@ -27,6 +56,7 @@ function change() {
   dirty = true;
 }
 function caseList() {
+  executionChoices();
   el('cases').replaceChildren(
     ...plan.cases.map((c, i) => {
       const button = document.createElement('button');
@@ -238,6 +268,9 @@ el('file').onchange = async () => {
     const next = JourneyPlan.validate(JSON.parse((await file.text()).replace(/^\uFEFF/, '')));
     if (dirty && !confirm('替换当前未保存的计划？')) return;
     plan = next;
+    runSelection.clear();
+    previousStops = [];
+    el('rangeMode').value = 'all';
     selected = 0;
     dirty = false;
     render();
@@ -265,6 +298,16 @@ el('save').onclick = () => {
   }
 };
 function showResults(job) {
+  previousStops = [
+    ...new Set(
+      job.results
+        .filter((r) => r.result === 'failed' || r.result === 'blocked')
+        .map((r) => r.case_id)
+    ),
+  ];
+  executionChoices();
+  if (job.scope?.omitted.length)
+    el('job').textContent += ' 本轮未执行　' + job.scope.omitted.join('、');
   const folder = '/runs/' + job.id + '/';
   el('artifacts').replaceChildren(
     ...[
@@ -349,11 +392,14 @@ async function follow(id) {
 el('run').onclick = async () => {
   try {
     JourneyPlan.validate(plan);
+    const caseIds =
+      el('rangeMode').value === 'all' ? undefined : [...runSelection].map((c) => c.case_id);
+    JourneyPlan.caseScope(plan, caseIds);
     el('run').disabled = true;
     const job = await json('/runs', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Journey-Token': session.token },
-      body: JSON.stringify(plan),
+      body: JSON.stringify({ plan, caseIds }),
     });
     el('artifacts').replaceChildren();
     el('outcomes').replaceChildren();
@@ -378,6 +424,10 @@ async function start() {
     const [connection, sample] = await Promise.all([json('/session'), json('/example-plan.json')]);
     session = connection;
     plan = JourneyPlan.validate(session.lastPlan || sample);
+    if (session.lastCaseIds) {
+      el('rangeMode').value = 'subset';
+      runSelection = new Set(plan.cases.filter((c) => session.lastCaseIds.includes(c.case_id)));
+    }
     selected = 0;
     render();
     el('targets').replaceChildren(

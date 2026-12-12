@@ -58,6 +58,13 @@ function markdown(report) {
     '本次记录浏览器实际执行的步骤、断言和到达的页面。业务签收由需求负责人核对。',
     '',
   ];
+  if (report.scope?.omitted.length)
+    out.push(
+      '本轮仅复验　' + report.scope.selected.map(escape).join('、'),
+      '',
+      '本轮未执行　' + report.scope.omitted.map(escape).join('、'),
+      ''
+    );
   if (report.targetChecks?.length) {
     out.push('## 目标版本核对', '');
     for (const target of report.targetChecks) {

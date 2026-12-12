@@ -76,6 +76,25 @@ async function verify(channel) {
       ['blocked', 'passed']
     );
     assert.equal(partial.report.results[0].steps.length, 0);
+    const subset = await run({
+      plan,
+      caseIds: ['C-02'],
+      targets: [demo.targets[1]],
+      channel,
+      output,
+      timeout: 1800,
+    });
+    assert.deepEqual(subset.report.scope, { selected: ['C-02'], omitted: ['C-01'] });
+    assert.deepEqual(
+      subset.report.results.map((r) => [r.id, r.result]),
+      [['T1-C2', 'passed']]
+    );
+    assert.match(
+      await fs.readFile(path.join(subset.dir, 'report.html'), 'utf8'),
+      /本轮未执行　C-01/
+    );
+    assert.match(await fs.readFile(path.join(subset.dir, 'cases.csv'), 'utf8'), /C-01/);
+    assert.doesNotMatch(await fs.readFile(path.join(subset.dir, 'runs.csv'), 'utf8'), /C-01/);
     console.log(
       'Verified baseline defect, candidate behavior, assertion screenshots, HTML report and evidence archive.'
     );

@@ -2,7 +2,7 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { chromium } = require('playwright-core');
-const { validate, actions, alias } = require('./plan');
+const { validate, actions, alias, caseScope } = require('./plan');
 const { writeReports } = require('./reports');
 const { compare } = require('./comparison');
 const { validateMarker, verifyTarget } = require('./version-check');
@@ -292,9 +292,12 @@ async function run({
   channel = 'auto',
   timeout = 5000,
   capture = 'final',
+  caseIds,
   onProgress = () => {},
 }) {
   validate(plan);
+  const scope = caseScope(plan, caseIds),
+    chosen = new Set(scope.selected);
   const checked = targetsFrom(targets);
   if (!Number.isInteger(timeout) || timeout < 100 || timeout > 120000)
     throw Error('等待时间须在 100 至 120000 毫秒之间');
@@ -315,6 +318,7 @@ async function run({
       browser: name,
       browserVersion: browser.version(),
       capture,
+      scope,
       targets: checked,
       targetChecks: [],
       results: [],
@@ -324,6 +328,7 @@ async function run({
       report.targetChecks.push(primary);
       const appChecks = new Map();
       for (const [c, item] of plan.cases.entries()) {
+        if (!chosen.has(item.case_id)) continue;
         let marker = primary;
         for (const app of new Set(item.steps.map((s) => s.app).filter(Boolean))) {
           if (!appChecks.has(app)) {

@@ -4,7 +4,7 @@ const http = require('node:http'),
   path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const { run, targetsFrom } = require('./runner'),
-  { validate } = require('./plan');
+  { validate, caseScope } = require('./plan');
 const files = new Map([
   ['/', 'index.html'],
   ['/editor.js', 'editor.js'],
@@ -30,7 +30,8 @@ async function serve(config) {
     active = null,
     running = null,
     lastJob = null,
-    lastPlan = null;
+    lastPlan = null,
+    lastCaseIds;
   function send(res, status, type, body, headers = {}) {
     res.writeHead(status, {
       'Content-Type': type,
@@ -49,7 +50,14 @@ async function serve(config) {
       if (bytes > 2000000) throw Error('计划超过 2 MB');
       parts.push(part);
     }
-    return validate(JSON.parse(Buffer.concat(parts).toString('utf8')));
+    const data = JSON.parse(Buffer.concat(parts).toString('utf8'));
+    if (data && Object.hasOwn(data, 'plan')) {
+      const plan = validate(data.plan),
+        scope = caseScope(plan, data.caseIds);
+      return { plan, caseIds: data.caseIds, scope };
+    }
+    const plan = validate(data);
+    return { plan, scope: caseScope(plan) };
   }
   const server = http.createServer(async (req, res) => {
     try {
@@ -64,7 +72,7 @@ async function serve(config) {
         return;
       }
       if (req.method === 'GET' && url.pathname === '/session') {
-        json(res, 200, { token, targets, lastJob, lastPlan });
+        json(res, 200, { token, targets, lastJob, lastPlan, lastCaseIds });
         return;
       }
       if (req.method === 'POST' && url.pathname === '/runs') {
@@ -76,7 +84,7 @@ async function serve(config) {
           json(res, 409, { error: '当前已有复验任务正在执行' });
           return;
         }
-        const plan = await getPlan(req);
+        const { plan, caseIds, scope } = await getPlan(req);
         if (active) {
           json(res, 409, { error: '当前已有复验任务正在执行' });
           return;
@@ -86,14 +94,22 @@ async function serve(config) {
             id,
             title: plan.title,
             status: 'running',
-            total: targets.length * plan.cases.length,
+            total: targets.length * scope.selected.length,
+            scope,
             progress: [],
           };
         jobs.set(id, job);
         active = id;
         lastJob = id;
         lastPlan = plan;
-        running = run({ ...config, targets, plan, onProgress: (p) => job.progress.push(p) })
+        lastCaseIds = caseIds;
+        running = run({
+          ...config,
+          targets,
+          plan,
+          caseIds,
+          onProgress: (p) => job.progress.push(p),
+        })
           .then((result) => {
             job.status = 'done';
             job.directory = result.dir;

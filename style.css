@@ -144,6 +144,18 @@ ol {
 #execution {
   margin-top: 20px;
 }
+#runChoices label {
+  display: flex;
+  gap: 0.5rem;
+  align-items: baseline;
+}
+#runChoices input {
+  width: auto;
+}
+#runCases {
+  border: 1px solid #cdd8d2;
+  margin: 0.6rem 0;
+}
 #outcomes article {
   border-left: 3px solid #8aa79f;
   padding: 6px 12px;

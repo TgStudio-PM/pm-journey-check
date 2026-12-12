@@ -46,6 +46,18 @@
       <section id="execution">
         <h2>执行复验</h2>
         <ul id="targets"></ul>
+        <label
+          >本轮复验范围
+          <select id="rangeMode">
+            <option value="all">全部用例</option>
+            <option value="subset">选择用例</option>
+          </select>
+        </label>
+        <fieldset id="runCases" hidden>
+          <legend>本轮要执行的用例</legend>
+          <div id="runChoices"></div>
+        </fieldset>
+        <button id="retryStopped" class="quiet" hidden>选中上一轮失败或阻塞的用例</button>
         <button id="run" disabled>运行当前计划</button>
         <p id="job" aria-live="polite"></p>
         <div id="artifacts"></div>

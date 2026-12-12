@@ -119,6 +119,13 @@ function html(report) {
     '</p><p>本轮记录 ' +
     report.results.length +
     ' 条版本用例。截图相对于本报告目录保存。</p>' +
+    (report.scope?.omitted.length
+      ? '<p>本轮仅复验　' +
+        text(report.scope.selected.join('、')) +
+        '<br>本轮未执行　' +
+        text(report.scope.omitted.join('、')) +
+        '</p>'
+      : '') +
     checks +
     table +
     '<h2>操作与实际结果</h2>' +

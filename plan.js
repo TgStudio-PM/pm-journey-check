@@ -217,7 +217,21 @@
       .filter(Boolean)
       .join('，');
   }
+  function caseScope(plan, ids) {
+    const planned = plan.cases.map((c) => c.case_id);
+    if (ids === undefined) return { selected: planned, omitted: [] };
+    if (!Array.isArray(ids) || !ids.length || new Set(ids).size !== ids.length)
+      throw Error('本轮至少选择一条用例，编号不可重复');
+    const known = new Set(planned),
+      selected = new Set(ids);
+    for (const id of ids) if (!known.has(id)) throw Error('计划中找不到本轮用例 ' + id);
+    return {
+      selected: planned.filter((id) => selected.has(id)),
+      omitted: planned.filter((id) => !selected.has(id)),
+    };
+  }
   const api = {
+    caseScope,
     alias,
     actions,
     roles,
