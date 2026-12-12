@@ -1,6 +1,13 @@
 {
-  "schema": 1,
+  "schema": 2,
   "question": "退回借阅单怎样重新提交并保留草稿？",
+  "scope": {
+    "sourceIds": [
+      "S1",
+      "S2"
+    ],
+    "sha256": "55c20eb0b256b8e5580a1dfe0ffc42c9688d11dc0c048660efc62c254ce8f303"
+  },
   "proposals": [
     {
       "claim": "退回借阅单保留原编号，补充说明后允许重新提交。",

@@ -65,6 +65,8 @@ async function walkthrough(parent, output, channel = 'auto') {
     artifact('input-notebook.json'),
     fixture('candidates.json'),
     artifact('draft-notebook.json'),
+    '--task',
+    artifact('research-task.md'),
   ]);
   const book = Notebook.validate(
     JSON.parse(await fs.readFile(artifact('draft-notebook.json'), 'utf8'))
