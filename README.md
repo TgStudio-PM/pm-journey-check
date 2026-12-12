@@ -4,6 +4,8 @@
 
 四个工具如何接续，可按[退回借阅单的完整演练](https://github.com/TgStudio-PM/pm-journey-check/tree/main/examples/workflow)复跑，从访谈引文追到候选版本的浏览器截图。
 
+**Windows 直接使用**　已安装 Node.js 20+ 和 Chrome 或 Edge 的电脑，可下载 [Windows 离线运行包](https://github.com/TgStudio-PM/pm-journey-check/releases/latest/download/PM-Journey-Check-Windows.zip)，完整解压后双击 `Start-Journey.cmd`。它打开本机工作台，依赖已随包提供。运行期间保留终端窗口，结束时按 Ctrl+C。源码 ZIP 仍按下方步骤安装依赖。
+
 ![基线草稿恢复失败，候选版通过，可打开实际画面和证据包](examples/workbench.png)
 
 ## 先体验一次退回草稿复验
@@ -61,3 +63,5 @@ node --test
 `--output` 指定结果根目录，`--timeout` 设置单步等待毫秒数。默认依次尝试 Chrome、Edge、已安装的 Playwright Chromium，可用 `--browser chrome|msedge|chromium` 明确指定。CLI 的 run/demo 命令退出码 0 表示全部断言通过，1 表示出现失败或阻塞，2 表示参数、环境或启动错误。内置 demo 预期退出 1。
 
 项目采用 [MIT 许可证](LICENSE)，配合 [PM-product-workflow](https://github.com/TgStudio-PM/PM-product-workflow) 的业务路径验收阶段使用。
+
+维护者可在 Windows 的 Git 检出目录运行 `.\tools\pack-windows.ps1 -OutFile .\PM-Journey-Check-Windows.zip`。打包脚本从当前提交提取源码，按锁文件安装运行依赖，写入 BUNDLE_INFO.json，并输出 ZIP 的 SHA-256。已具备 npm 缓存时可加 `-Offline`。运行包沿用使用者安装的 Node 和浏览器。

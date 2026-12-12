@@ -5,7 +5,7 @@ const fs = require('node:fs/promises'),
 const { run } = require('./runner'),
   { startDemo } = require('./demo');
 const help = `本地原型路径复验
-  node cli.js studio [--targets targets.json] [--output journey-results] [--browser auto]
+  node cli.js studio [--open] [--targets targets.json] [--output journey-results] [--browser auto]
   node cli.js demo [--plan examples/handoff-plan.json] [--output journey-results] [--browser auto]
   node cli.js run --plan plan.json --targets targets.json [--output journey-results] [--browser auto] [--timeout 5000]
 
@@ -23,7 +23,12 @@ function args(argv) {
       : command === 'studio'
         ? ['targets', 'output', 'browser', 'timeout']
         : ['plan', 'output', 'browser', 'timeout'];
-  for (let i = 0; i < rest.length; i += 2) {
+  for (let i = 0; i < rest.length; ) {
+    if (command === 'studio' && rest[i] === '--open' && !options.open) {
+      options.open = true;
+      i++;
+      continue;
+    }
     const key = rest[i].slice(2),
       value = rest[i + 1];
     if (
@@ -33,6 +38,7 @@ function args(argv) {
       !value.startsWith('--')
     ) {
       (options.caseIds ||= []).push(value);
+      i += 2;
       continue;
     }
     if (
@@ -44,6 +50,7 @@ function args(argv) {
     )
       throw Error('参数有误 ' + rest[i]);
     options[key] = value;
+    i += 2;
   }
   if (command === 'run' && (!options.plan || !options.targets))
     throw Error('run 需要 --plan 和 --targets');
@@ -68,6 +75,21 @@ async function main(argv) {
       const { serve } = require('./studio');
       const studio = await serve({ targets, channel, output, timeout, capture });
       console.log('请在浏览器打开 ' + studio.url + ' 。按 Ctrl+C 结束。');
+      if (options.open) {
+        const program =
+          process.platform === 'win32'
+            ? 'explorer.exe'
+            : process.platform === 'darwin'
+              ? 'open'
+              : 'xdg-open';
+        const opener = require('node:child_process').spawn(program, [studio.url], {
+          stdio: 'ignore',
+          detached: true,
+          windowsHide: true,
+        });
+        opener.on('error', () => console.log('请手动打开上方本机地址。'));
+        opener.unref();
+      }
       await new Promise((done) => {
         process.once('SIGINT', done);
         process.once('SIGTERM', done);

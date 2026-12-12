@@ -15,4 +15,7 @@ test('单点复验选择采用计划顺序、拒绝空范围和不存在的编�
     'C-01',
   ]);
   assert.throws(() => args(['studio', '--case', 'C-01']));
+  assert.equal(args(['studio', '--open', '--browser', 'msedge']).options.open, true);
+  assert.throws(() => args(['studio', '--open', '--open']));
+  assert.throws(() => args(['run', '--open']));
 });
