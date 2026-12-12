@@ -95,6 +95,14 @@ async function verify(channel) {
     );
     assert.match(await fs.readFile(path.join(subset.dir, 'cases.csv'), 'utf8'), /C-01/);
     assert.doesNotMatch(await fs.readFile(path.join(subset.dir, 'runs.csv'), 'utf8'), /C-01/);
+    const replay = JSON.parse(await fs.readFile(path.join(subset.dir, 'plan.json'), 'utf8'));
+    assert.deepEqual(replay, { ...plan, cases: [plan.cases[1]] });
+    const { revision } = require('../reports');
+    assert.equal(revision(replay.cases[0]), subset.report.results[0].case_revision);
+    const afterHandoff = await run({ plan: replay, targets: [demo.targets[1]], channel, output, timeout: 1800 });
+    assert.deepEqual(afterHandoff.report.results.map(r => [r.case_id, r.result]), [['C-02', 'passed']]);
+    const blockedPlan = JSON.parse(await fs.readFile(path.join(partial.dir, 'plan.json'), 'utf8'));
+    assert.deepEqual(blockedPlan.cases[0].steps, handoff.cases[0].steps);
     console.log(
       'Verified baseline defect, candidate behavior, assertion screenshots, HTML report and evidence archive.'
     );

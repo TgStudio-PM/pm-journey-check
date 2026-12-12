@@ -57,6 +57,8 @@ function markdown(report) {
     '',
     '本次记录浏览器实际执行的步骤、断言和到达的页面。业务签收由需求负责人核对。',
     '',
+    '[本轮复验计划](plan.json) 包含所选用例的完整步骤，可重新载入工作台。',
+    '',
   ];
   if (report.scope?.omitted.length)
     out.push(
@@ -129,6 +131,9 @@ function markdown(report) {
   return out.join('\n');
 }
 async function writeReports(dir, plan, report) {
+  const selected = new Set(report.scope.selected);
+  const replayPlan = { ...plan, cases: plan.cases.filter(item => selected.has(item.case_id)) };
+  await fs.writeFile(path.join(dir, 'plan.json'), JSON.stringify(replayPlan, null, 2) + '\n');
   const revisions = new Map(plan.cases.map((c) => [c.case_id, revision(c)]));
   const runId = path.basename(dir);
   report.run_id = runId;
@@ -157,7 +162,7 @@ async function writeReports(dir, plan, report) {
   await fs.writeFile(path.join(dir, 'report.md'), markdown(report));
   await fs.writeFile(path.join(dir, 'report.html'), html(report));
   const zip = new ZipFile();
-  const artifacts = ['report.html', 'report.md', 'report.json', 'cases.csv', 'runs.csv'];
+  const artifacts = ['report.html', 'report.md', 'report.json', 'cases.csv', 'runs.csv', 'plan.json'];
   for (const r of report.results) {
     if (r.screenshot) artifacts.push(r.screenshot);
     for (const s of r.steps) if (s.screenshot) artifacts.push(s.screenshot);

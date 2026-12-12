@@ -118,7 +118,7 @@ function html(report) {
     text(report.browserVersion) +
     '</p><p>本轮记录 ' +
     report.results.length +
-    ' 条版本用例。截图相对于本报告目录保存。</p>' +
+    ' 条版本用例。截图相对于本报告目录保存。可下载<a href="plan.json" download>本轮复验计划</a>在工作台重新运行。</p>' +
     (report.scope?.omitted.length
       ? '<p>本轮仅复验　' +
         text(report.scope.selected.join('、')) +
