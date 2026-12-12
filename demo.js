@@ -11,6 +11,45 @@ function page(title, body) {
     '</main></html>'
   );
 }
+async function listen(server) {
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  return 'http://127.0.0.1:' + server.address().port;
+}
+function receiptServer() {
+  return http.createServer((req, res) => {
+    const pathname = new URL(req.url, 'http://localhost').pathname;
+    const match = /^\/(baseline|candidate)\/(index\.html|build-info\.txt)$/.exec(pathname);
+    if (!match) {
+      res.writeHead(404);
+      res.end();
+      return;
+    }
+    const [, build, resource] = match;
+    if (resource === 'build-info.txt') {
+      res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end('receipt-' + build);
+      return;
+    }
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+    const records = { 'A-16': 'A-16', 'A-17': build === 'candidate' ? 'A-17' : 'A-16' };
+    res.end(
+      page(
+        '馆藏回执查询',
+        '<form><label>查询借阅单号<input id="lookup"></label><button>查询回执</button></form>' +
+          '<p role="status"></p><section hidden aria-label="馆藏回执"><label>回执所列借阅单号<input readonly></label></section>' +
+          '<script>const records=' +
+          JSON.stringify(records) +
+          ';document.querySelector("form").onsubmit=(e)=>{' +
+          'e.preventDefault();const key=document.querySelector("#lookup").value,found=Object.hasOwn(records,key);' +
+          'document.querySelector("section").hidden=!found;document.querySelector("[readonly]").value=found?records[key]:"";' +
+          'document.querySelector("[role=status]").textContent=found?"已找到回执":"没有对应回执";};</script>'
+      )
+    );
+  });
+}
 async function startDemo() {
   const server = http.createServer((req, res) => {
     const url = new URL(req.url, 'http://localhost');
@@ -58,25 +97,46 @@ async function startDemo() {
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
     res.end(html);
   });
-  await new Promise((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(0, '127.0.0.1', resolve);
+  const root = await listen(server);
+  const receipt = receiptServer();
+  let receiptRoot;
+  try {
+    receiptRoot = await listen(receipt);
+  } catch (error) {
+    await new Promise((done) => server.close(done));
+    throw error;
+  }
+  const apps = (build) => ({
+    receipt: {
+      baseUrl: receiptRoot + '/' + build + '/',
+      versionCheck: { path: 'build-info.txt', text: 'receipt-' + build },
+    },
   });
-  const root = 'http://127.0.0.1:' + server.address().port;
   return {
     targets: [
       {
         version: '演练基线',
+        apps: apps('baseline'),
         baseUrl: root + '/baseline/',
         versionCheck: { path: 'build-info.txt', text: 'borrow-baseline' },
       },
       {
         version: '演练候选',
+        apps: apps('candidate'),
         baseUrl: root + '/candidate/',
         versionCheck: { path: 'build-info.txt', text: 'borrow-candidate' },
       },
     ],
-    close: () => new Promise((done) => server.close(done)),
+    close: () =>
+      Promise.all(
+        [server, receipt].map(
+          (s) =>
+            new Promise((done) => {
+              s.close(done);
+              s.closeIdleConnections();
+            })
+        )
+      ),
   };
 }
 module.exports = { startDemo };

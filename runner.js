@@ -2,11 +2,28 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { chromium } = require('playwright-core');
-const { validate, actions } = require('./plan');
+const { validate, actions, alias } = require('./plan');
 const { writeReports } = require('./reports');
 const { compare } = require('./comparison');
 const { validateMarker, verifyTarget } = require('./version-check');
 
+function endpoint(t) {
+  if (!t || typeof t.baseUrl !== 'string') throw Error('请提供本机系统入口 baseUrl');
+  const address = new URL(t.baseUrl);
+  if (
+    !['http:', 'https:'].includes(address.protocol) ||
+    !['localhost', '127.0.0.1', '[::1]'].includes(address.hostname) ||
+    address.username ||
+    address.password ||
+    address.search ||
+    address.hash
+  )
+    throw Error('目标地址须为本机 HTTP(S) 原型的入口目录');
+  if (!address.pathname.endsWith('/')) address.pathname += '/';
+  const config = { baseUrl: address.href };
+  if (t.versionCheck !== undefined) config.versionCheck = validateMarker(t.versionCheck);
+  return config;
+}
 function targetsFrom(data) {
   if (!Array.isArray(data) || !data.length) throw Error('请至少配置一个目标版本');
   const versions = new Set();
@@ -19,19 +36,14 @@ function targetsFrom(data) {
     )
       throw Error('每个目标需要唯一、非空的版本名称');
     versions.add(t.version);
-    const address = new URL(t.baseUrl);
-    if (
-      !['http:', 'https:'].includes(address.protocol) ||
-      !['localhost', '127.0.0.1', '[::1]'].includes(address.hostname) ||
-      address.username ||
-      address.password ||
-      address.search ||
-      address.hash
-    )
-      throw Error('目标地址须为本机 HTTP(S) 原型的入口目录');
-    if (!address.pathname.endsWith('/')) address.pathname += '/';
-    const target = { version: t.version, baseUrl: address.href };
-    if (t.versionCheck !== undefined) target.versionCheck = validateMarker(t.versionCheck);
+    const target = { version: t.version, ...endpoint(t) };
+    if (t.apps !== undefined) {
+      if (!t.apps || typeof t.apps !== 'object' || Array.isArray(t.apps))
+        throw Error('apps 须按系统代号列出入口');
+      target.apps = Object.fromEntries(
+        Object.entries(t.apps).map(([key, value]) => [alias(key), endpoint(value)])
+      );
+    }
     return target;
   });
 }
@@ -76,7 +88,7 @@ async function scopeFor(page, scopes, timeout) {
   }
   return root;
 }
-async function step(page, s, base, timeout) {
+async function step(page, s, base, timeout, saved) {
   const root = await scopeFor(page, s.within, timeout);
   const byLabel = () => root.getByLabel(s.label, { exact: true });
   const selection = () =>
@@ -99,6 +111,28 @@ async function step(page, s, base, timeout) {
       return;
     case 'fill':
       await byLabel().fill(s.value, { timeout });
+      return;
+    case 'captureValue': {
+      const field = selection();
+      await field.waitFor({ state: 'visible', timeout });
+      const value = await field.evaluate(
+        (control) => {
+          if (
+            !['INPUT', 'TEXTAREA', 'SELECT'].includes(control.tagName) ||
+            ['password', 'hidden', 'file'].includes(control.type)
+          )
+            throw Error('请选取用于交接的可见普通业务字段');
+          return control.value;
+        },
+        undefined,
+        { timeout }
+      );
+      if (!value.trim()) throw Error('来源字段为空，无法交接');
+      saved.set(s.as, value);
+      return;
+    }
+    case 'fillFrom':
+      await byLabel().fill(saved.get(s.from), { timeout });
       return;
     case 'select':
       await selection().selectOption({ label: s.value }, { timeout });
@@ -149,17 +183,24 @@ async function step(page, s, base, timeout) {
     case 'expectPath':
       await page.waitForURL(new URL(s.path, base).href, { timeout, waitUntil: 'domcontentloaded' });
       return;
+    case 'expectValueFrom':
     case 'expectValue': {
+      const expected = s.action === 'expectValueFrom' ? saved.get(s.from) : s.value;
       const field = selection();
       await field.waitFor({ state: 'visible', timeout });
       const deadline = Date.now() + timeout;
       let actual;
       do {
-        actual = await field.inputValue({ timeout: Math.max(1, deadline - Date.now()) });
-        if (actual === s.value) return;
+        try {
+          actual = await field.inputValue({ timeout: Math.max(1, deadline - Date.now()) });
+        } catch (error) {
+          if (actual !== undefined && error.name === 'TimeoutError') break;
+          throw error;
+        }
+        if (actual === expected) return;
         if (Date.now() < deadline) await new Promise((done) => setTimeout(done, 75));
       } while (Date.now() < deadline);
-      throw Error('预期字段值为「' + s.value + '」，实际为「' + actual + '」');
+      throw Error('预期字段值为「' + expected + '」，实际为「' + actual + '」');
     }
   }
 }
@@ -179,6 +220,11 @@ async function runCase(browser, target, item, index, dir, timeout, capture) {
     url: '',
   };
   let context, page;
+  const saved = new Map();
+  const origins = new Set([new URL(target.baseUrl).origin]);
+  for (const s of item.steps) {
+    if (s.app) origins.add(new URL(target.apps[s.app].baseUrl).origin);
+  }
   try {
     context = await browser.newContext({
       viewport: { width: 1366, height: 900 },
@@ -193,14 +239,14 @@ async function runCase(browser, target, item, index, dir, timeout, capture) {
       } catch {
         return route.abort();
       }
-      return targetUrl.origin === new URL(target.baseUrl).origin ? route.continue() : route.abort();
+      return origins.has(targetUrl.origin) ? route.continue() : route.abort();
     });
     page = await context.newPage();
     for (const [i, s] of item.steps.entries()) {
       const entry = { number: i + 1, label: actions[s.action].label, step: s, status: 'blocked' };
       result.steps.push(entry);
       try {
-        await step(page, s, target.baseUrl, timeout);
+        await step(page, s, s.app ? target.apps[s.app].baseUrl : target.baseUrl, timeout, saved);
         entry.status = 'passed';
       } catch (error) {
         result.result =
@@ -274,9 +320,24 @@ async function run({
       results: [],
     };
     for (const [t, target] of checked.entries()) {
-      const marker = await verifyTarget(target, timeout);
-      report.targetChecks.push(marker);
+      const primary = await verifyTarget(target, timeout);
+      report.targetChecks.push(primary);
+      const appChecks = new Map();
       for (const [c, item] of plan.cases.entries()) {
+        let marker = primary;
+        for (const app of new Set(item.steps.map((s) => s.app).filter(Boolean))) {
+          if (!appChecks.has(app)) {
+            const check =
+              target.apps && Object.hasOwn(target.apps, app)
+                ? await verifyTarget({ ...target.apps[app], version: target.version }, timeout)
+                : { version: target.version, state: 'blocked', detail: '本版本未配置此系统入口' };
+            const named = { ...check, app, detail: app + ' · ' + check.detail };
+            appChecks.set(app, named);
+            report.targetChecks.push(named);
+          }
+          if (marker.state !== 'blocked' && appChecks.get(app).state === 'blocked')
+            marker = appChecks.get(app);
+        }
         const id = 'T' + (t + 1) + '-C' + (c + 1);
         const result =
           marker.state === 'blocked'

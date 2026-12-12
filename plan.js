@@ -17,6 +17,27 @@
         ['value', '填写值'],
       ],
     },
+    captureValue: {
+      label: '记下字段值',
+      fields: [
+        ['label', '来源字段'],
+        ['as', '保存名称'],
+      ],
+    },
+    fillFrom: {
+      label: '填入已记下的值',
+      fields: [
+        ['label', '目标字段'],
+        ['from', '保存名称'],
+      ],
+    },
+    expectValueFrom: {
+      label: '核对两个字段一致',
+      fields: [
+        ['label', '待核对字段'],
+        ['from', '保存名称'],
+      ],
+    },
     select: {
       label: '选择下拉项',
       fields: [
@@ -81,6 +102,11 @@
   const scopeRoles = ['dialog', 'table', 'region', 'group', 'form', 'row'];
   const canScope = (action) => !['visit', 'back', 'reload', 'expectPath'].includes(action);
   const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+  function alias(name) {
+    if (typeof name !== 'string' || !/^[a-zA-Z][a-zA-Z0-9_-]{0,39}$/.test(name))
+      throw Error('系统代号须以字母开头，使用不超过 40 个字母、数字、下划线或连字符');
+    return name;
+  }
   function required(v, label) {
     if (typeof v !== 'string' || !v.trim()) throw Error('请填写' + label);
   }
@@ -129,13 +155,19 @@
         )
       )
         throw Error(c.case_id + ' 至少需要一个核对步骤');
+      const saved = new Set();
       for (const [j, s] of c.steps.entries()) {
         try {
           if (!isObject(s) || !Object.hasOwn(actions, s.action)) throw Error('未知操作');
           const fields = actions[s.action].fields;
           keys(
             s,
-            ['action', ...fields.map(([key]) => key), ...(canScope(s.action) ? ['within'] : [])],
+            [
+              'action',
+              ...fields.map(([key]) => key),
+              ...(canScope(s.action) ? ['within'] : []),
+              ...(['visit', 'expectPath'].includes(s.action) ? ['app'] : []),
+            ],
             '步骤'
           );
           for (const [key, label] of fields) {
@@ -144,6 +176,13 @@
             } else required(s[key], label);
           }
           if (s.path !== undefined) relativePath(s.path);
+          if (s.app !== undefined) alias(s.app);
+          if (s.from !== undefined && !saved.has(s.from))
+            throw Error('本条用例尚未记下「' + s.from + '」');
+          if (s.as !== undefined) {
+            if (saved.has(s.as) || s.as !== s.as.trim()) throw Error('保存名称重复或首尾含空白');
+            saved.add(s.as);
+          }
           if (s.role !== undefined && !roles.includes(s.role))
             throw Error('控件角色不在可选范围内');
           if (s.state !== undefined && !states.includes(s.state)) throw Error('预期控件状态无效');
@@ -172,12 +211,14 @@
     const fields = actions[step.action]?.fields || [];
     return [
       scope ? '范围 ' + scope : '',
+      step.app ? '系统「' + step.app + '」' : '',
       ...fields.map(([key, label]) => label + '「' + step[key] + '」'),
     ]
       .filter(Boolean)
       .join('，');
   }
   const api = {
+    alias,
     actions,
     roles,
     states,

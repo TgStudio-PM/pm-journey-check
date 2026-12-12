@@ -93,6 +93,20 @@ function renderSteps() {
         fields.append(label);
       }
       li.append(fields);
+      if (['visit', 'expectPath'].includes(s.action)) {
+        const label = document.createElement('label'),
+          input = document.createElement('input');
+        input.value = s.app || '';
+        input.placeholder = '留空使用主系统';
+        input.setAttribute('aria-label', '第 ' + (i + 1) + ' 步 系统代号');
+        input.oninput = () => {
+          if (input.value) s.app = input.value;
+          else delete s.app;
+          change();
+        };
+        label.append('系统代号（可选）', input);
+        fields.append(label);
+      }
       if (JourneyPlan.canScope(s.action)) li.append(scopeEditor(s, i));
       return li;
     })
@@ -369,7 +383,10 @@ async function start() {
     el('targets').replaceChildren(
       ...session.targets.map((t) => {
         const li = document.createElement('li');
-        li.textContent = t.version + ' · ' + t.baseUrl;
+        li.textContent = [
+          t.version + ' · ' + t.baseUrl,
+          ...Object.entries(t.apps || {}).map(([name, app]) => name + ' · ' + app.baseUrl),
+        ].join(' / ');
         return li;
       })
     );

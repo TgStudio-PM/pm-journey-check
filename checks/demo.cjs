@@ -41,6 +41,41 @@ async function verify(channel) {
     assert.deepEqual(manifest.comparisons, report.comparisons);
     assert.match(await fs.readFile(path.join(dir, 'report.html'), 'utf8'), /基线失败，本版通过/);
     assert.ok((await fs.stat(path.join(dir, 'journey-evidence.zip'))).size > 0);
+    const handoff = require('../examples/handoff-plan.json');
+    assert.notEqual(
+      new URL(demo.targets[0].baseUrl).origin,
+      new URL(demo.targets[0].apps.receipt.baseUrl).origin
+    );
+    const linked = await run({
+      plan: handoff,
+      targets: demo.targets,
+      channel,
+      output,
+      timeout: 1800,
+    });
+    assert.deepEqual(
+      linked.report.results.map((r) => r.result),
+      ['failed', 'passed']
+    );
+    assert.deepEqual(
+      linked.report.targetChecks.map((c) => c.state),
+      Array(4).fill('matched')
+    );
+    assert.match(linked.report.results[0].reason, /A-17.*A-16/);
+    const brokenTarget = structuredClone(demo.targets[1]);
+    brokenTarget.apps.receipt.versionCheck.text = 'older-receipt';
+    const partial = await run({
+      plan: { ...handoff, cases: [...handoff.cases, plan.cases[0]] },
+      targets: [brokenTarget],
+      channel,
+      output,
+      timeout: 1800,
+    });
+    assert.deepEqual(
+      partial.report.results.map((r) => r.result),
+      ['blocked', 'passed']
+    );
+    assert.equal(partial.report.results[0].steps.length, 0);
     console.log(
       'Verified baseline defect, candidate behavior, assertion screenshots, HTML report and evidence archive.'
     );

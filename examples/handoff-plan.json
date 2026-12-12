@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "title": "借阅登记与馆藏回执对号",
+  "cases": [
+    {
+      "case_id": "C-04",
+      "requirement_id": "BR-004",
+      "scenario": "从借阅台账打开指定单据，用其编号到馆藏系统查询，核对回执所属借阅单",
+      "steps": [
+        { "action": "visit", "path": "index.html" },
+        { "action": "click", "role": "link", "name": "只读借阅台账" },
+        {
+          "action": "click",
+          "within": [
+            { "role": "table", "name": "借阅记录" },
+            { "role": "row", "cell": "A-17" }
+          ],
+          "role": "button",
+          "name": "查看"
+        },
+        {
+          "action": "captureValue",
+          "within": [{ "role": "dialog", "name": "借阅详情" }],
+          "label": "借阅编号",
+          "as": "台账单号"
+        },
+        { "action": "visit", "app": "receipt", "path": "index.html" },
+        { "action": "expectPath", "app": "receipt", "path": "index.html" },
+        { "action": "fillFrom", "label": "查询借阅单号", "from": "台账单号" },
+        { "action": "click", "role": "button", "name": "查询回执" },
+        { "action": "expectText", "text": "已找到回执" },
+        { "action": "expectValueFrom", "label": "回执所列借阅单号", "from": "台账单号" }
+      ]
+    }
+  ]
+}

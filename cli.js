@@ -6,7 +6,7 @@ const { run } = require('./runner'),
   { startDemo } = require('./demo');
 const help = `本地原型路径复验
   node cli.js studio [--targets targets.json] [--output journey-results] [--browser auto]
-  node cli.js demo [--output journey-results] [--browser auto]
+  node cli.js demo [--plan examples/handoff-plan.json] [--output journey-results] [--browser auto]
   node cli.js run --plan plan.json --targets targets.json [--output journey-results] [--browser auto] [--timeout 5000]
 
 studio 启动可视工作台。未提供 targets 时会连接内置虚构演练原型。
@@ -22,7 +22,7 @@ function args(argv) {
       ? ['plan', 'targets', 'output', 'browser', 'timeout']
       : command === 'studio'
         ? ['targets', 'output', 'browser', 'timeout']
-        : ['output', 'browser', 'timeout'];
+        : ['plan', 'output', 'browser', 'timeout'];
   for (let i = 0; i < rest.length; i += 2) {
     const key = rest[i].slice(2),
       value = rest[i + 1];
