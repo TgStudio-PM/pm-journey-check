@@ -1,0 +1,51 @@
+'use strict';
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const os = require('node:os');
+const path = require('node:path');
+const { chromium } = require('playwright-core');
+const { startDemo } = require('../demo');
+const { serve } = require('../studio');
+const sample = require('../example-plan.json');
+
+async function verify(channel) {
+  const out = await fs.mkdtemp(path.join(os.tmpdir(), 'pm-studio-receipt-'));
+  const demo = await startDemo();
+  let app, browser;
+  try {
+    app = await serve({targets: demo.targets, channel, output: out, timeout: 1200});
+    browser = await chromium.launch(channel === 'chromium' ? {} : {channel});
+    const page = await browser.newPage();
+    page.on('dialog', dialog => dialog.accept());
+    await page.goto(app.url);
+    await page.getByRole('button', {name: '运行当前计划'}).click();
+    const alternative = {...sample, title: '第二份计划', cases: [{...sample.cases[0], case_id: 'C-02'}]};
+    await page.locator('#file').setInputFiles({name:'second.json', mimeType:'application/json',
+      buffer: Buffer.from(JSON.stringify(alternative))});
+    await page.waitForFunction(() => document.querySelectorAll('#outcomes article').length === 4);
+    assert.ok(await page.locator('#retryStopped').isHidden());
+    assert.match(await page.locator('#evidenceScope').innerText(), /已切换计划/);
+    const link = page.getByRole('link', {name: '下载本轮计划'});
+    const archive = await page.request.get(new URL(await link.getAttribute('href'), app.url).href);
+    assert.deepEqual(await archive.json(), sample);
+    await page.locator('#run').click();
+    await page.waitForFunction(() => document.querySelectorAll('#outcomes article').length === 2);
+    assert.ok(await page.locator('#evidenceScope').isHidden());
+    await page.locator('#scenario').fill('经办人修订了复验步骤说明');
+    assert.match(await page.locator('#evidenceScope').innerText(), /当前计划已编辑/);
+    const receipt = await page.request.get(new URL(await link.getAttribute('href'), app.url).href);
+    assert.deepEqual(await receipt.json(), alternative);
+    await page.locator('#run').click();
+    await page.waitForFunction(() => !document.getElementById('run').disabled);
+    assert.ok(await page.locator('#evidenceScope').isHidden());
+    const current = await page.request.get(new URL(await link.getAttribute('href'), app.url).href);
+    assert.equal((await current.json()).cases[0].scenario, '经办人修订了复验步骤说明');
+    console.log('Studio kept historical evidence attached to the submitted plan and replayed the revised case.');
+  } finally {
+    if (browser) await browser.close();
+    if (app) await app.close();
+    await demo.close();
+    await fs.rm(out, {recursive: true, force: true});
+  }
+}
+verify(process.argv[2] || 'chromium').catch(e => {console.error(e); process.exitCode=1;});

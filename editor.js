@@ -52,8 +52,19 @@ function nextId() {
   while (used.has('C-' + String(n).padStart(2, '0'))) n++;
   return 'C-' + String(n).padStart(2, '0');
 }
+let edition = 0, evidence = null;
+function showEvidenceScope() {
+  const label = el('evidenceScope');
+  label.hidden = !evidence || (evidence.plan === plan && evidence.edition === edition);
+  if (!label.hidden) {
+    const reason = evidence.plan === plan ? '当前计划已编辑' : '已切换计划';
+    label.textContent = reason + '。以下记录属于「' + evidence.title + '」提交时的版本，可下载本轮计划核对。';
+  }
+}
 function change() {
   dirty = true;
+  edition++;
+  showEvidenceScope();
 }
 function caseList() {
   executionChoices();
@@ -268,6 +279,7 @@ el('file').onchange = async () => {
     const next = JourneyPlan.validate(JourneyPlan.readJSON(await file.arrayBuffer()));
     if (dirty && !confirm('替换当前未保存的计划？')) return;
     plan = next;
+    showEvidenceScope();
     runSelection.clear();
     previousStops = [];
     el('rangeMode').value = 'all';
@@ -298,7 +310,7 @@ el('save').onclick = () => {
   }
 };
 function showResults(job) {
-  previousStops = [
+  previousStops = evidence.plan !== plan ? [] : [
     ...new Set(
       job.results
         .filter((r) => r.result === 'failed' || r.result === 'blocked')
@@ -397,11 +409,14 @@ el('run').onclick = async () => {
       el('rangeMode').value === 'all' ? undefined : [...runSelection].map((c) => c.case_id);
     JourneyPlan.caseScope(plan, caseIds);
     el('run').disabled = true;
+    const submitted = { plan, edition, title: plan.title };
     const job = await json('/runs', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Journey-Token': session.token },
       body: JSON.stringify({ plan, caseIds }),
     });
+    evidence = submitted;
+    showEvidenceScope();
     el('artifacts').replaceChildren();
     el('outcomes').replaceChildren();
     message('正在使用当前计划快照执行复验。');
@@ -442,6 +457,8 @@ async function start() {
       })
     );
     if (session.lastJob) {
+      evidence = { plan, edition, title: plan.title };
+      showEvidenceScope();
       message('正在恢复上一轮计划及执行状态。');
       try {
         await follow(session.lastJob);
