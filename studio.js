@@ -98,6 +98,7 @@ async function serve(config) {
             job.status = 'done';
             job.directory = result.dir;
             job.comparisons = result.report.comparisons;
+            job.targetChecks = result.report.targetChecks;
             job.results = result.report.results.map((r) => ({
               case_id: r.case_id,
               version: r.version,

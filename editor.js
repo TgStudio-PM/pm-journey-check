@@ -272,6 +272,15 @@ function showResults(job) {
       return a;
     })
   );
+  if (job.targetChecks?.length) {
+    const ul = document.createElement('ul');
+    for (const c of job.targetChecks) {
+      const li = document.createElement('li');
+      li.textContent = c.version + ' · ' + c.detail;
+      ul.append(li);
+    }
+    el('artifacts').append(ul);
+  }
   if (job.comparisons?.length) {
     const list = document.createElement('ul');
     for (const c of job.comparisons) {

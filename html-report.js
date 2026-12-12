@@ -60,6 +60,24 @@ function section(r) {
   );
 }
 function html(report) {
+  const checks = report.targetChecks?.length
+    ? '<h2>目标版本核对</h2><ul>' +
+      report.targetChecks
+        .map(
+          (c) =>
+            '<li>' +
+            text(c.version) +
+            ' · ' +
+            text(c.detail) +
+            (c.url ? '<br>文件　' + text(c.url) : '') +
+            (c.actualText !== undefined ? '<br>实际文字　' + text(c.actualText) : '') +
+            (c.expectedText !== undefined ? '<br>预期文字　' + text(c.expectedText) : '') +
+            (c.sha256 ? '<br>实际 SHA-256　' + text(c.sha256) : '') +
+            '</li>'
+        )
+        .join('') +
+      '</ul>'
+    : '';
   const comparisons = report.comparisons || [];
   const table = comparisons.length
     ? '<h2>同一路径的版本对照</h2><div class="scroll"><table><thead><tr><th>用例</th><th>基线</th><th>对照版</th><th>本轮观察</th><th>执行记录</th></tr></thead><tbody>' +
@@ -98,9 +116,10 @@ function html(report) {
     text(report.browser) +
     ' ' +
     text(report.browserVersion) +
-    '</p><p>浏览器实际复验 ' +
+    '</p><p>本轮记录 ' +
     report.results.length +
     ' 条版本用例。截图相对于本报告目录保存。</p>' +
+    checks +
     table +
     '<h2>操作与实际结果</h2>' +
     report.results.map(section).join('') +

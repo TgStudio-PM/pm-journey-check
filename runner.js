@@ -5,6 +5,7 @@ const { chromium } = require('playwright-core');
 const { validate, actions } = require('./plan');
 const { writeReports } = require('./reports');
 const { compare } = require('./comparison');
+const { validateMarker, verifyTarget } = require('./version-check');
 
 function targetsFrom(data) {
   if (!Array.isArray(data) || !data.length) throw Error('请至少配置一个目标版本');
@@ -29,7 +30,9 @@ function targetsFrom(data) {
     )
       throw Error('目标地址须为本机 HTTP(S) 原型的入口目录');
     if (!address.pathname.endsWith('/')) address.pathname += '/';
-    return { version: t.version, baseUrl: address.href };
+    const target = { version: t.version, baseUrl: address.href };
+    if (t.versionCheck !== undefined) target.versionCheck = validateMarker(t.versionCheck);
+    return target;
   });
 }
 async function launch(channel) {
@@ -267,12 +270,29 @@ async function run({
       browserVersion: browser.version(),
       capture,
       targets: checked,
+      targetChecks: [],
       results: [],
     };
     for (const [t, target] of checked.entries()) {
+      const marker = await verifyTarget(target, timeout);
+      report.targetChecks.push(marker);
       for (const [c, item] of plan.cases.entries()) {
         const id = 'T' + (t + 1) + '-C' + (c + 1);
-        const result = await runCase(browser, target, item, id, dir, timeout, capture);
+        const result =
+          marker.state === 'blocked'
+            ? {
+                case_id: item.case_id,
+                requirement_id: item.requirement_id,
+                scenario: item.scenario,
+                version: target.version,
+                result: 'blocked',
+                reason: marker.detail,
+                evidence: 'report.json · ' + id + ' · 目标版本核对',
+                screenshot: null,
+                url: '',
+                steps: [],
+              }
+            : await runCase(browser, target, item, id, dir, timeout, capture);
         report.results.push({ id, ...result });
         onProgress({ version: target.version, case_id: item.case_id, result: result.result });
       }

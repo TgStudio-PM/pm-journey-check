@@ -14,6 +14,12 @@ function page(title, body) {
 async function startDemo() {
   const server = http.createServer((req, res) => {
     const url = new URL(req.url, 'http://localhost');
+    const versionFile = /^\/(baseline|candidate)\/build-info\.txt$/.exec(url.pathname);
+    if (versionFile) {
+      res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end('borrow-' + versionFile[1] + '\n');
+      return;
+    }
     const match = /^\/(baseline|candidate)\/(index|inbox|detail|ledger)\.html$/.exec(url.pathname);
     if (!match) {
       res.writeHead(404);
@@ -59,8 +65,16 @@ async function startDemo() {
   const root = 'http://127.0.0.1:' + server.address().port;
   return {
     targets: [
-      { version: '演练基线', baseUrl: root + '/baseline/' },
-      { version: '演练候选', baseUrl: root + '/candidate/' },
+      {
+        version: '演练基线',
+        baseUrl: root + '/baseline/',
+        versionCheck: { path: 'build-info.txt', text: 'borrow-baseline' },
+      },
+      {
+        version: '演练候选',
+        baseUrl: root + '/candidate/',
+        versionCheck: { path: 'build-info.txt', text: 'borrow-candidate' },
+      },
     ],
     close: () => new Promise((done) => server.close(done)),
   };

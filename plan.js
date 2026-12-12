@@ -177,7 +177,16 @@
       .filter(Boolean)
       .join('，');
   }
-  const api = { actions, roles, states, scopeRoles, canScope, validate, describeStep };
+  const api = {
+    actions,
+    roles,
+    states,
+    scopeRoles,
+    canScope,
+    validate,
+    describeStep,
+    relativePath,
+  };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else globalThis.JourneyPlan = api;
 })();

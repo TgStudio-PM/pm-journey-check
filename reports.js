@@ -58,6 +58,19 @@ function markdown(report) {
     '本次记录浏览器实际执行的步骤、断言和到达的页面。业务签收由需求负责人核对。',
     '',
   ];
+  if (report.targetChecks?.length) {
+    out.push('## 目标版本核对', '');
+    for (const target of report.targetChecks) {
+      out.push('- ' + escape(target.version) + ' · ' + escape(target.detail));
+      if (target.url) out.push('  - 版本文件　' + escape(target.url));
+      if (target.sha256) out.push('  - 实际 SHA-256　' + target.sha256);
+      if (target.expectedSha256) out.push('  - 预期 SHA-256　' + target.expectedSha256);
+      if (target.expectedText !== undefined)
+        out.push('  - 预期文字　' + escape(target.expectedText));
+      if (target.actualText !== undefined) out.push('  - 实际文字　' + escape(target.actualText));
+    }
+    out.push('');
+  }
   if (report.comparisons?.length) {
     out.push(
       '## 同一路径的版本对照',

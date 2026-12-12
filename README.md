@@ -30,6 +30,8 @@ npm start
 
 ## 与验收记录接续
 
+**先确定接收方打开哪一版**　targets.json 的 version 默认是计划声明的版本名。若交付包提供版本文件，可为目标添加 `"versionCheck": {"path": "build-info.txt", "text": "borrow-candidate"}`。也可将 text 替换为 sha256，填写该相对路径文件的已知 SHA-256。文本检查忽略首尾空白、UTF-8 BOM 及换行差异。每个目标开始前实际读取一次文件，报告留下地址、核对结果和实际摘要。文件不符或无法读取时，该目标用例记为 blocked，业务步骤不执行。未配置时会明确显示使用声明版本。
+
 `cases.csv` 包含用例编号、需求编号及场景，`runs.csv` 包含版本、执行结果和证据位置。将这两张表与自己的需求清单一起导入[验收数据诊断](https://github.com/TgStudio-PM/pm-acceptance-audit)。证据相对于该轮输出目录定位，交接时连同截图和 report.json 一起保存。
 
 仓库还提供一个可直接复验[验收数据诊断](https://github.com/TgStudio-PM/pm-acceptance-audit)公开页面源码的[示例计划](examples/audit-plan.json)。在该项目目录启动本机静态服务器，将 targets.json 指向其端口，再用下列命令执行。
