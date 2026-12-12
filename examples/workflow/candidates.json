@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "question": "退回借阅单怎样重新提交并保留草稿？",
+  "proposals": [
+    {
+      "claim": "退回借阅单保留原编号，补充说明后允许重新提交。",
+      "followUp": "核对待办入口和只读原编号。",
+      "citations": [
+        {
+          "sourceId": "S1",
+          "line": 3,
+          "quote": "退回后要保留原借阅编号，补充说明后还能重新提交。",
+          "role": "supports"
+        },
+        {
+          "sourceId": "S2",
+          "line": 3,
+          "quote": "本轮确认退回单保留原编号，并允许补充说明后重新提交。",
+          "role": "supports"
+        }
+      ]
+    },
+    {
+      "claim": "草稿保存后刷新页面，应恢复刚刚填写的补充说明。",
+      "followUp": "按同一操作步骤复验基线和候选版本。",
+      "citations": [
+        {
+          "sourceId": "S1",
+          "line": 4,
+          "quote": "保存草稿后即使刷新页面，也要恢复刚刚填写的补充说明。",
+          "role": "supports"
+        },
+        {
+          "sourceId": "S2",
+          "line": 4,
+          "quote": "保存草稿后刷新应恢复补充说明，本轮按这个场景复验。",
+          "role": "supports"
+        },
+        {
+          "sourceId": "S2",
+          "line": 5,
+          "quote": "在旧演练页面点保存后出现了提示，刷新时说明仍为空。",
+          "role": "context"
+        }
+      ]
+    },
+    {
+      "claim": "跨馆签收规则还有待访谈。",
+      "followUp": "下轮联系跨馆接收方核对具体动作。",
+      "citations": [
+        {
+          "sourceId": "S2",
+          "line": 6,
+          "quote": "跨馆签收留到下一轮访谈。",
+          "role": "context"
+        }
+      ]
+    }
+  ]
+}
