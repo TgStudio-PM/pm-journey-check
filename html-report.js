@@ -28,6 +28,8 @@ function section(r) {
         '</td><td>' +
         text(s.status) +
         '</td><td>' +
+        (s.csvDownload ? '<p>' + text(s.csvDownload.name) + ' · ' + s.csvDownload.bytes +
+          ' 字节<br>SHA-256 ' + text(s.csvDownload.sha256) + '</p>' : '') +
         screenshot(s.screenshot, '查看步骤画面') +
         '</td></tr>'
       );

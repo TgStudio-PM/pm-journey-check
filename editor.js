@@ -121,7 +121,10 @@ function renderSteps() {
       for (const [key, title] of JourneyPlan.actions[s.action].fields) {
         const label = document.createElement('label'),
           input = document.createElement(['role', 'state'].includes(key) ? 'select' : 'input');
-        if (key === 'role') for (const role of JourneyPlan.roles) input.add(new Option(role, role));
+        if (key === 'role') {
+          const roles = s.action === 'expectCsvCell' ? ['button', 'link'] : JourneyPlan.roles;
+          for (const role of roles) input.add(new Option(role, role));
+        }
         if (key === 'state')
           for (const state of JourneyPlan.states) input.add(new Option(state, state));
         input.value = s[key] ?? '';

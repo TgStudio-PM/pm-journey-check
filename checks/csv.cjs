@@ -1,0 +1,50 @@
+'use strict';
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const os = require('node:os'), path = require('node:path'), http = require('node:http');
+const { createHash } = require('node:crypto');
+const { run } = require('../runner');
+
+async function verify(channel) {
+  const output = await fs.mkdtemp(path.join(os.tmpdir(), 'journey-csv-'));
+  const file = Buffer.from('\uFEFF记录号,最近复检不良数\r\n007,0\r\nUNSELECTED-RECORD-X,2\r\n');
+  const server = http.createServer((req, res) => {
+    if (req.url === '/handoff.csv') {
+      res.writeHead(200, {'Content-Type':'text/csv', 'Content-Disposition':'attachment; filename="handoff.csv"'});
+      res.end(file);
+    } else {
+      res.writeHead(200, {'Content-Type':'text/html; charset=utf-8'});
+      res.end('<a href="/handoff.csv" download>导出交班清单</a>');
+    }
+  });
+  try {
+    await new Promise(resolve => server.listen(0,'127.0.0.1',resolve));
+    const step = {action:'expectCsvCell', role:'link', name:'导出交班清单', keyColumn:'记录号', keyValue:'007',
+      column:'最近复检不良数', value:'0'};
+    const makeCase = (id, value) => ({case_id:id, requirement_id:'QUALITY', scenario:'核对原表不良件数',
+      steps:[{action:'visit',path:'./'},{...step,value}]});
+    const result = await run({plan:{schema:1,title:'交班表',cases:[makeCase('A','0'), makeCase('B','1')]},
+      targets:[{version:'工位',baseUrl:'http://127.0.0.1:'+server.address().port+'/'}],channel,output,timeout:3000});
+    assert.deepEqual(result.report.results.map(r => r.result), ['passed','failed']);
+    const digest = createHash('sha256').update(file).digest('hex');
+    for (const record of result.report.results) {
+      assert.deepEqual(record.steps.at(-1).csvDownload, {
+        name:'handoff.csv',bytes:file.length,sha256:digest,line:2,actual:'0',
+      });
+    }
+    const reason = result.report.results[1].reason;
+    assert.match(reason,/预期为「1」，实际为「0」/);
+    for (const report of ['report.html','report.md']) {
+      const body = await fs.readFile(path.join(result.dir,report),'utf8');
+      assert.ok(body.includes(digest));
+      assert.ok(!body.includes('UNSELECTED-RECORD-X'));
+    }
+    assert.ok(!(await fs.readdir(result.dir)).includes('handoff.csv'));
+    console.log('Verified real CSV download, matching and mismatched evidence, and digest in handoff reports.');
+  } finally {
+    server.closeAllConnections();
+    await new Promise(resolve => server.close(resolve));
+    await fs.rm(output,{recursive:true,force:true});
+  }
+}
+verify(process.argv[2] || 'chromium').catch(error => { console.error(error); process.exitCode=1; });

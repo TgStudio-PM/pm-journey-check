@@ -49,6 +49,13 @@
     uncheck: { label: '取消勾选', fields: [['label', '字段标签']] },
     back: { label: '浏览器返回', fields: [] },
     reload: { label: '刷新当前页', fields: [] },
+    expectCsvCell: {
+      label: '下载 CSV 并核对单元格',
+      fields: [
+        ['role', '下载控件角色'], ['name', '下载控件名称'], ['keyColumn', '标识列名'],
+        ['keyValue', '记录标识值'], ['column', '待核对列名'], ['value', '预期单元格文字'],
+      ],
+    },
     expectText: { label: '核对可见文本', fields: [['text', '完整可见文本']] },
     expectValue: {
       label: '核对字段值',
@@ -171,7 +178,7 @@
             '步骤'
           );
           for (const [key, label] of fields) {
-            if (key === 'value' && ['fill', 'expectValue'].includes(s.action)) {
+            if (key === 'value' && ['fill', 'expectValue', 'expectCsvCell'].includes(s.action)) {
               if (typeof s[key] !== 'string') throw Error('字段值须为文本');
             } else required(s[key], label);
           }
@@ -183,6 +190,8 @@
             if (saved.has(s.as) || s.as !== s.as.trim()) throw Error('保存名称重复或首尾含空白');
             saved.add(s.as);
           }
+          if (s.action === 'expectCsvCell' && !['button', 'link'].includes(s.role))
+            throw Error('下载控件须为按钮或链接');
           if (s.role !== undefined && !roles.includes(s.role))
             throw Error('控件角色不在可选范围内');
           if (s.state !== undefined && !states.includes(s.state)) throw Error('预期控件状态无效');
