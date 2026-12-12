@@ -32,6 +32,8 @@ npm start
 
 仓库还提供一个可直接复验[验收数据诊断](https://github.com/TgStudio-PM/pm-acceptance-audit)公开页面源码的[示例计划](examples/audit-plan.json)。在该项目目录启动本机静态服务器，将 targets.json 指向其端口，再用下列命令执行。
 
+两张表也保留 case_revision。它由用例、关联需求、场景及有序步骤生成。两轮同号用例的步骤或预期发生变化时，可据此区分。runs.csv 的 run_id 对应本轮证据目录，汇总多轮记录后可定位所属批次。
+
 ```sh
 node cli.js run --plan examples/audit-plan.json --targets examples/targets.json
 node cli.js demo --browser chrome

@@ -4,6 +4,12 @@ const {createWriteStream}=require('node:fs');
 const {pipeline}=require('node:stream/promises');
 const {ZipFile}=require('yazl');
 const {html}=require('./html-report');
+const {createHash}=require('node:crypto');
+function revision(item) {
+  const steps=item.steps.map(step=>Object.fromEntries(Object.keys(step).sort().map(k=>[k,step[k]])));
+  const behavior=JSON.stringify([item.requirement_id,item.case_id,item.scenario,steps]);
+  return createHash('sha256').update(behavior,'utf8').digest('hex');
+}
 function csv(rows) {
   return '\uFEFF'+rows.map(row=>row.map(value=>{
     let s=String(value);
@@ -39,8 +45,12 @@ function markdown(report) {
   return out.join('\n');
 }
 async function writeReports(dir,plan,report) {
-  await fs.writeFile(path.join(dir,'cases.csv'),csv([['case_id','requirement_id','scenario'],...plan.cases.map(c=>[c.case_id,c.requirement_id,c.scenario])]));
-  await fs.writeFile(path.join(dir,'runs.csv'),csv([['case_id','version','result','evidence'],...report.results.map(r=>[r.case_id,r.version,r.result,r.evidence])]));
+  const revisions=new Map(plan.cases.map(c=>[c.case_id,revision(c)]));
+  const runId=path.basename(dir);
+  report.run_id=runId;
+  for(const r of report.results)r.case_revision=revisions.get(r.case_id);
+  await fs.writeFile(path.join(dir,'cases.csv'),csv([['case_id','requirement_id','scenario','case_revision'],...plan.cases.map(c=>[c.case_id,c.requirement_id,c.scenario,revisions.get(c.case_id)])]));
+  await fs.writeFile(path.join(dir,'runs.csv'),csv([['case_id','version','result','evidence','case_revision','run_id'],...report.results.map(r=>[r.case_id,r.version,r.result,r.evidence,r.case_revision,runId])]));
   await fs.writeFile(path.join(dir,'report.md'),markdown(report));
   await fs.writeFile(path.join(dir,'report.html'),html(report));
   await fs.writeFile(path.join(dir,'report.json'),JSON.stringify(report,null,2)+'\n');
@@ -58,4 +68,4 @@ async function writeReports(dir,plan,report) {
   zip.end();
   await finished;await fs.rename(archive+'.tmp',archive);
 }
-module.exports={csv,markdown,writeReports};
+module.exports={csv,markdown,writeReports,revision};
