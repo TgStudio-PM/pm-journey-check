@@ -135,7 +135,7 @@ async function serve(config) {
         return;
       }
       const match =
-        /^\/runs\/([a-f\d-]+)(?:\/(journey-evidence\.zip|report\.html|report\.md|report\.json|cases\.csv|runs\.csv|screenshots\/T\d+-C\d+(?:-S\d+)?\.png))?$/.exec(
+        /^\/runs\/([a-f\d-]+)(?:\/(journey-evidence\.zip|report\.html|report\.md|report\.json|plan\.json|cases\.csv|runs\.csv|screenshots\/T\d+-C\d+(?:-S\d+)?\.png))?$/.exec(
           url.pathname
         );
       if (req.method === 'GET' && match && jobs.has(match[1])) {

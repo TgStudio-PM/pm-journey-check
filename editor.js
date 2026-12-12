@@ -313,6 +313,7 @@ function showResults(job) {
     ...[
       'report.html',
       'journey-evidence.zip',
+      'plan.json',
       'report.md',
       'report.json',
       'cases.csv',
@@ -321,7 +322,7 @@ function showResults(job) {
       const a = document.createElement('a');
       a.href = folder + file;
       a.textContent =
-        { 'journey-evidence.zip': '下载完整证据包', 'report.html': '打开复验报告' }[file] || file;
+        { 'journey-evidence.zip': '下载完整证据包', 'report.html': '打开复验报告', 'plan.json': '下载本轮计划' }[file] || file;
       if (file === 'report.html') {
         a.target = '_blank';
         a.rel = 'noopener';
