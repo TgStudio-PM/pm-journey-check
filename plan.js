@@ -230,7 +230,17 @@
       omitted: planned.filter((id) => !selected.has(id)),
     };
   }
+  function readJSON(bytes) {
+    let text;
+    try {
+      text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    } catch {
+      throw Error('JSON 无法按 UTF-8 读取，请核对文件编码。');
+    }
+    return JSON.parse(text);
+  }
   const api = {
+    readJSON,
     caseScope,
     alias,
     actions,

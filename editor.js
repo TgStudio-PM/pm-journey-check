@@ -265,7 +265,7 @@ el('file').onchange = async () => {
   try {
     const file = el('file').files[0];
     if (!file) return;
-    const next = JourneyPlan.validate(JSON.parse((await file.text()).replace(/^\uFEFF/, '')));
+    const next = JourneyPlan.validate(JourneyPlan.readJSON(await file.arrayBuffer()));
     if (dirty && !confirm('替换当前未保存的计划？')) return;
     plan = next;
     runSelection.clear();

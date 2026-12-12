@@ -4,7 +4,7 @@ const http = require('node:http'),
   path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const { run, targetsFrom } = require('./runner'),
-  { validate, caseScope } = require('./plan');
+  { validate, caseScope, readJSON } = require('./plan');
 const files = new Map([
   ['/', 'index.html'],
   ['/editor.js', 'editor.js'],
@@ -50,7 +50,7 @@ async function serve(config) {
       if (bytes > 2000000) throw Error('计划超过 2 MB');
       parts.push(part);
     }
-    const data = JSON.parse(Buffer.concat(parts).toString('utf8'));
+    const data = readJSON(Buffer.concat(parts));
     if (data && Object.hasOwn(data, 'plan')) {
       const plan = validate(data.plan),
         scope = caseScope(plan, data.caseIds);
