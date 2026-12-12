@@ -4,6 +4,7 @@ const fs = require('node:fs/promises'),
   path = require('node:path');
 const { run } = require('./runner'),
   { startDemo } = require('./demo');
+const { readJSON } = require('./plan');
 const help = `本地原型路径复验
   node cli.js studio [--open] [--targets targets.json] [--output journey-results] [--browser auto]
   node cli.js demo [--plan examples/handoff-plan.json] [--output journey-results] [--browser auto]
@@ -62,7 +63,7 @@ async function main(argv) {
     console.log(help);
     return 0;
   }
-  const load = async (file) => JSON.parse((await fs.readFile(file, 'utf8')).replace(/^\uFEFF/, ''));
+  const load = async (file) => readJSON(await fs.readFile(file));
   const output = path.resolve(options.output || 'journey-results'),
     channel = options.browser || 'auto';
   const capture = options.capture || 'final';

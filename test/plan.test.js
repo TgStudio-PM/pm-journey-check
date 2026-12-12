@@ -5,6 +5,13 @@ const { validate } = require('../plan'),
   { targetsFrom } = require('../runner'),
   { args } = require('../cli');
 const sample = require('../example-plan.json');
+test('读取计划时保留 UTF-8 原文并拒绝损坏字节', () => {
+  const { readJSON } = require('../plan');
+  assert.deepEqual(readJSON(Buffer.from('\uFEFF{"title":"复验�"}')), { title: '复验�' });
+  const broken = Buffer.concat([Buffer.from('{"title":"'), Buffer.from([0xff]), Buffer.from('"}')]);
+  assert.throws(() => readJSON(broken), /UTF-8/);
+  assert.throws(() => readJSON(Buffer.from('{')), SyntaxError);
+});
 test('示例计划每条用例有入口和显式核对步骤', () => assert.equal(validate(sample).cases.length, 2));
 test('不完整的步骤定位到用例及步号', () => {
   const p = structuredClone(sample);
