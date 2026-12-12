@@ -4,6 +4,7 @@ const path = require('node:path');
 const { chromium } = require('playwright-core');
 const { validate, actions, alias, caseScope } = require('./plan');
 const { writeReports } = require('./reports');
+const { checkDownload } = require('./csv-download');
 const { compare } = require('./comparison');
 const { validateMarker, verifyTarget } = require('./version-check');
 
@@ -152,6 +153,8 @@ async function step(page, s, base, timeout, saved) {
     case 'expectRole':
       await byRole().waitFor({ state: 'visible', timeout });
       return;
+    case 'expectCsvCell':
+      return checkDownload(page, byRole(), s, timeout);
     case 'expectText':
       await root.getByText(s.text, { exact: true }).waitFor({ state: 'visible', timeout });
       return;
@@ -230,7 +233,7 @@ async function runCase(browser, target, item, index, dir, timeout, capture) {
       viewport: { width: 1366, height: 900 },
       locale: 'zh-CN',
       serviceWorkers: 'block',
-      acceptDownloads: false,
+      acceptDownloads: item.steps.some(s => s.action === 'expectCsvCell'),
     });
     await context.route('**/*', (route) => {
       let targetUrl;
@@ -246,9 +249,11 @@ async function runCase(browser, target, item, index, dir, timeout, capture) {
       const entry = { number: i + 1, label: actions[s.action].label, step: s, status: 'blocked' };
       result.steps.push(entry);
       try {
-        await step(page, s, s.app ? target.apps[s.app].baseUrl : target.baseUrl, timeout, saved);
+        const download = await step(page, s, s.app ? target.apps[s.app].baseUrl : target.baseUrl, timeout, saved);
+        if (download) entry.csvDownload = download;
         entry.status = 'passed';
       } catch (error) {
+        if (error.csvDownload) entry.csvDownload = error.csvDownload;
         result.result =
           error.journeyResult || (s.action.startsWith('expect') ? 'failed' : 'blocked');
         entry.status = result.result;

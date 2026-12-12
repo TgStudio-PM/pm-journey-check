@@ -117,6 +117,7 @@ function markdown(report) {
           escape(s.label) +
           ' | ' +
           escape(description) +
+          (s.csvDownload ? ' · 下载 ' + escape(s.csvDownload.name) + ' · SHA-256 ' + s.csvDownload.sha256 : '') +
           ' | ' +
           s.status +
           (s.screenshot ? ' [画面](' + s.screenshot + ')' : '') +
