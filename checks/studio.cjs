@@ -16,6 +16,44 @@ async function verify(channel) {
     const initialPlan = {...sample, title: '接收人指定的计划'};
     app = await serve({targets: demo.targets, channel, output: out, timeout: 1200, initialPlan});
     browser = await chromium.launch(channel === 'chromium' ? {} : {channel});
+    const connecting = await browser.newPage();
+    let allowSession;
+    const sessionGate = new Promise(resolve => { allowSession = resolve; });
+    try {
+      await connecting.route('**/session', async route => {
+        await sessionGate;
+        await route.continue();
+      });
+      await connecting.goto(app.url);
+      await connecting.locator('#title').fill('连接期间修改的计划');
+      allowSession();
+      await connecting.waitForFunction(() => !document.getElementById('run').disabled);
+      assert.equal(await connecting.locator('#title').inputValue(), '连接期间修改的计划');
+      connecting.on('dialog', dialog => dialog.accept());
+      await connecting.evaluate(() => {
+        const original = File.prototype.arrayBuffer;
+        File.prototype.arrayBuffer = async function () {
+          if (this.name !== 'first.json') return original.call(this);
+          await new Promise(resolve => { window.finishFirstImport = resolve; });
+          const bytes = await original.call(this);
+          window.firstImportRead = true;
+          return bytes;
+        };
+      });
+      const open = (name, title) => connecting.locator('#file').setInputFiles({
+        name, mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({...sample, title})),
+      });
+      await open('first.json', '先选择的计划');
+      await connecting.waitForFunction(() => !!window.finishFirstImport);
+      await open('second.json', '后选择的计划');
+      await connecting.getByText('已打开 second.json', {exact:true}).waitFor();
+      await connecting.evaluate(() => window.finishFirstImport());
+      await connecting.waitForFunction(() => window.firstImportRead);
+      assert.equal(await connecting.locator('#title').inputValue(), '后选择的计划');
+    } finally {
+      allowSession();
+      await connecting.close();
+    }
     const page = await browser.newPage();
     page.on('dialog', dialog => dialog.accept());
     await page.goto(app.url);
