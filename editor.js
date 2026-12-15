@@ -276,10 +276,13 @@ el('dropCase').onclick = () => {
 };
 el('import').onclick = () => el('file').click();
 el('file').onchange = async () => {
+  const input = el('file');
+  const file = input.files[0];
+  if (!file) return;
   try {
-    const file = el('file').files[0];
-    if (!file) return;
-    const next = JourneyPlan.validate(JourneyPlan.readJSON(await file.arrayBuffer()));
+    const bytes = await file.arrayBuffer();
+    if (input.files[0] !== file) return;
+    const next = JourneyPlan.validate(JourneyPlan.readJSON(bytes));
     if (dirty && !confirm('替换当前未保存的计划？')) return;
     plan = next;
     showEvidenceScope();
@@ -291,9 +294,9 @@ el('file').onchange = async () => {
     render();
     message('已打开 ' + file.name);
   } catch (e) {
-    message('无法导入。' + e.message);
+    if (input.files[0] === file) message('无法导入。' + e.message);
   } finally {
-    el('file').value = '';
+    if (input.files[0] === file) input.value = '';
   }
 };
 el('save').onclick = () => {
@@ -439,16 +442,22 @@ async function start() {
     message('可离线编写计划。需要运行时，在项目目录执行 npm start。');
     return;
   }
+  const startingPlan = plan;
+  const startingEdition = edition;
   try {
     const [connection, sample] = await Promise.all([json('/session'), json('/example-plan.json')]);
+    const loadedPlan = JourneyPlan.validate(connection.lastPlan || connection.initialPlan || sample);
     session = connection;
-    plan = JourneyPlan.validate(session.lastPlan || session.initialPlan || sample);
-    if (session.lastCaseIds) {
-      el('rangeMode').value = 'subset';
-      runSelection = new Set(plan.cases.filter((c) => session.lastCaseIds.includes(c.case_id)));
+    const keepEditor = plan !== startingPlan || edition !== startingEdition;
+    if (!keepEditor) {
+      plan = loadedPlan;
+      if (session.lastCaseIds) {
+        el('rangeMode').value = 'subset';
+        runSelection = new Set(plan.cases.filter((c) => session.lastCaseIds.includes(c.case_id)));
+      }
+      selected = 0;
+      render();
     }
-    selected = 0;
-    render();
     el('targets').replaceChildren(
       ...session.targets.map((t) => {
         const li = document.createElement('li');
@@ -460,15 +469,16 @@ async function start() {
       })
     );
     if (session.lastJob) {
-      evidence = { plan, edition, title: plan.title };
+      evidence = { plan: loadedPlan, edition, title: loadedPlan.title };
       showEvidenceScope();
-      message('正在恢复上一轮计划及执行状态。');
+      message('正在恢复上一轮执行状态。');
       try {
         await follow(session.lastJob);
       } catch (error) {
         message(error.message);
       }
-    } else if (session.initialPlan) message('已载入启动时指定的计划，请核对目标版本后运行。');
+    } else if (keepEditor) message('已连接本地执行器，当前计划已保留。');
+    else if (session.initialPlan) message('已载入启动时指定的计划，请核对目标版本后运行。');
     else message('已载入示例计划。使用自己的原型时可导入匹配的计划。');
     el('run').disabled = false;
   } catch (e) {
