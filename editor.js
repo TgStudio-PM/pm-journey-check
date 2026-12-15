@@ -397,16 +397,46 @@ async function json(url, options) {
   return data;
 }
 async function follow(id) {
-  let job;
-  do {
-    job = await json('/runs/' + id);
-    el('job').textContent =
-      job.title + ' · 已执行 ' + job.progress.length + ' / ' + job.total + ' 条版本用例。';
-    if (job.status === 'running') await new Promise((resolve) => setTimeout(resolve, 450));
-  } while (job.status === 'running');
-  if (job.status === 'error') throw Error(job.error);
-  showResults(job);
-  message('复验已结束，结果和截图已写入运行目录。');
+  const stop = el('stopRun');
+  let requestingStop = false;
+  const requestStop = async () => {
+    requestingStop = true;
+    stop.disabled = true;
+    try {
+      await json('/runs/' + id + '/stop', {
+        method: 'POST',
+        headers: { 'X-Journey-Token': session.token },
+      });
+    } catch (error) {
+      requestingStop = false;
+      if (stop.onclick === requestStop && !stop.hidden) message(error.message);
+    }
+  };
+  stop.onclick = requestStop;
+  try {
+    let job;
+    do {
+      job = await json('/runs/' + id);
+      stop.hidden = job.status !== 'running';
+      stop.disabled = requestingStop || Boolean(job.stopRequested);
+      el('job').textContent =
+        job.title + ' · 已记录 ' + job.progress.length + ' / ' + job.total + ' 条版本用例。' +
+        (job.status === 'running' && job.stopRequested ? ' 正在等待当前用例完成。' : '');
+      if (job.status === 'running') await new Promise((resolve) => setTimeout(resolve, 450));
+    } while (job.status === 'running');
+    if (job.status === 'error') throw Error(job.error);
+    showResults(job);
+    if (job.interrupted) {
+      const count = job.interrupted.pending.length;
+      el('job').textContent += ' 已停止，' + count + ' 条版本用例未开始。';
+      message('已保存停止前的结果、截图与原计划。');
+    } else {
+      message('复验已结束，结果和截图已写入运行目录。');
+    }
+  } finally {
+    stop.hidden = true;
+    stop.onclick = null;
+  }
 }
 el('run').onclick = async () => {
   try {

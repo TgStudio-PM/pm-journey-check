@@ -43,6 +43,9 @@ async function serve(config) {
     res.end(body);
   }
   const json = (res, status, obj) => send(res, status, types['.json'], JSON.stringify(obj));
+  function authorized(req) {
+    return req.headers.origin === origin && req.headers['x-journey-token'] === token;
+  }
   async function getPlan(req) {
     const parts = [];
     let bytes = 0;
@@ -77,7 +80,7 @@ async function serve(config) {
         return;
       }
       if (req.method === 'POST' && url.pathname === '/runs') {
-        if (req.headers.origin !== origin || req.headers['x-journey-token'] !== token) {
+        if (!authorized(req)) {
           json(res, 403, { error: '请从本地工作台启动' });
           return;
         }
@@ -110,11 +113,13 @@ async function serve(config) {
           plan,
           caseIds,
           onProgress: (p) => job.progress.push(p),
+          shouldStop: () => Boolean(job.stopRequested),
         })
           .then((result) => {
             job.status = 'done';
             job.directory = result.dir;
             job.comparisons = result.report.comparisons;
+            job.interrupted = result.report.interrupted;
             job.targetChecks = result.report.targetChecks;
             job.results = result.report.results.map((r) => ({
               case_id: r.case_id,
@@ -133,6 +138,18 @@ async function serve(config) {
             running = null;
           });
         json(res, 202, { id });
+        return;
+      }
+      const stop = /^\/runs\/([a-f\d-]+)\/stop$/.exec(url.pathname);
+      if (req.method === 'POST' && stop) {
+        if (!authorized(req)) {
+          json(res, 403, { error: '请从本地工作台操作' });
+        } else if (stop[1] !== active || jobs.get(active)?.status !== 'running') {
+          json(res, 409, { error: '这轮复验已结束' });
+        } else {
+          jobs.get(active).stopRequested = true;
+          json(res, 202, { requested: true });
+        }
         return;
       }
       const match =

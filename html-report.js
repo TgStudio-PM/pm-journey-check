@@ -128,6 +128,12 @@ function html(report) {
         text(report.scope.omitted.join('、')) +
         '</p>'
       : '') +
+    (report.interrupted
+      ? '<h2>停止后未开始的用例</h2><ul>' +
+        report.interrupted.pending.map(({version, case_id}) =>
+          '<li>' + text(version) + ' · ' + text(case_id) + '</li>').join('') +
+        '</ul>'
+      : '') +
     checks +
     table +
     '<h2>操作与实际结果</h2>' +

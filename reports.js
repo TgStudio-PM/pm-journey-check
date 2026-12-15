@@ -67,6 +67,14 @@ function markdown(report) {
       '本轮未执行　' + report.scope.omitted.map(escape).join('、'),
       ''
     );
+  if (report.interrupted)
+    out.push(
+      '## 停止后未开始的用例',
+      '',
+      ...report.interrupted.pending.map(({version, case_id}) =>
+        '- ' + escape(version) + ' · ' + escape(case_id)),
+      ''
+    );
   if (report.targetChecks?.length) {
     out.push('## 目标版本核对', '');
     for (const target of report.targetChecks) {
