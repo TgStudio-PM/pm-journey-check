@@ -21,7 +21,7 @@ npm start
 
 运行目录 `journey-results/` 中每轮单独保存执行结果。点「打开复验报告」可查看基线与候选版的逐项对照，以及实际步骤、停在哪一步和画面。第一个目标为基线，其余目标分别与它比较。若候选版越过原失败步骤却在后续步骤失败，报告会单独标明。blocked 会保留为待复验。
 
-点「下载完整证据包」取得 report.html、report.md、report.json、cases.csv、runs.csv 和相关截图。将 ZIP 解压后双击 report.html 即可离线查看。默认每条用例保存最终画面。如需保存通过断言时的画面，启动时加 `--capture checks`；每步留图使用 `--capture steps`。执行期间刷新工作台会恢复本轮状态。按 Ctrl+C 结束本地服务。
+点「下载完整证据包」取得 report.html、report.md、report.json、cases.csv、runs.csv 和相关截图。将 ZIP 解压后双击 report.html 即可离线查看。默认每条用例保存最终画面。如需保存通过断言时的画面，启动时加 `--capture checks`；每步留图使用 `--capture steps`。执行期间可点击「当前用例完成后停止」。该用例结束后会保存已记录的结果、截图和提交时的计划，报告列出尚未开始的版本用例。执行期间刷新工作台会恢复本轮状态。按 Ctrl+C 结束本地服务。
 
 ## 用在自己的原型
 

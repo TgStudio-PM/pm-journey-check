@@ -15,4 +15,5 @@ jobs:
       - run: npx --no-install playwright-core install --with-deps chromium
       - run: node checks/demo.cjs chromium
       - run: node checks/studio.cjs chromium
+      - run: node checks/stopping.cjs chromium
       - run: node checks/csv.cjs chromium

@@ -299,6 +299,7 @@ async function run({
   capture = 'final',
   caseIds,
   onProgress = () => {},
+  shouldStop = () => false,
 }) {
   validate(plan);
   const scope = caseScope(plan, caseIds),
@@ -328,12 +329,14 @@ async function run({
       targetChecks: [],
       results: [],
     };
-    for (const [t, target] of checked.entries()) {
+    targetsLoop: for (const [t, target] of checked.entries()) {
+      if (shouldStop()) break;
       const primary = await verifyTarget(target, timeout);
       report.targetChecks.push(primary);
       const appChecks = new Map();
       for (const [c, item] of plan.cases.entries()) {
         if (!chosen.has(item.case_id)) continue;
+        if (shouldStop()) break targetsLoop;
         let marker = primary;
         for (const app of new Set(item.steps.map((s) => s.app).filter(Boolean))) {
           if (!appChecks.has(app)) {
@@ -368,6 +371,10 @@ async function run({
         onProgress({ version: target.version, case_id: item.case_id, result: result.result });
       }
     }
+    const pending = checked
+      .flatMap((target) => scope.selected.map((case_id) => ({version: target.version, case_id})))
+      .slice(report.results.length);
+    if (pending.length) report.interrupted = {pending};
     report.finishedAt = new Date().toISOString();
     report.comparisons = compare(report);
     await writeReports(dir, plan, report);
