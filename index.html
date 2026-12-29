@@ -55,6 +55,12 @@
         </label>
         <fieldset id="runCases" hidden>
           <legend>本轮要执行的用例</legend>
+          <label>按用例、需求编号或场景筛选<input id="runFilter" type="search" /></label>
+          <div class="bar">
+            <button id="selectVisibleRuns" class="quiet" type="button">勾选筛选结果</button>
+            <button id="clearVisibleRuns" class="quiet" type="button">取消筛选结果</button>
+          </div>
+          <p id="runSelectionStatus" role="status"></p>
           <div id="runChoices"></div>
         </fieldset>
         <button id="retryStopped" class="quiet" hidden>选中上一轮失败或阻塞的用例</button>

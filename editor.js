@@ -16,12 +16,23 @@ let plan = { schema: 1, title: '原型路径复验', cases: [blankCase('C-01')] 
 const current = () => plan.cases[selected];
 let runSelection = new Set(),
   previousStops = [];
-function executionChoices() {
-  const items = plan.cases.filter((c) => runSelection.has(c));
-  runSelection = new Set(items);
-  el('runCases').hidden = el('rangeMode').value !== 'subset';
+function visibleRunCases() {
+  const query = el('runFilter').value.trim().toLowerCase();
+  return plan.cases.filter(c =>
+    [c.case_id, c.requirement_id, c.scenario].some(value => value.toLowerCase().includes(query))
+  );
+}
+function selectionStatus(visible) {
+  const checked = visible.filter(c => runSelection.has(c)).length;
+  el('selectVisibleRuns').disabled = checked === visible.length;
+  el('clearVisibleRuns').disabled = checked === 0;
+  el('runSelectionStatus').textContent = (visible.length ? '找到 ' + visible.length + ' 条用例' :
+    '没有符合条件的用例') + '，本轮已选 ' + runSelection.size + ' 条。';
+}
+function showRunChoices() {
+  const visible = visibleRunCases();
   el('runChoices').replaceChildren(
-    ...plan.cases.map((c) => {
+    ...visible.map((c) => {
       const line = document.createElement('label'),
         box = document.createElement('input');
       box.type = 'checkbox';
@@ -29,13 +40,30 @@ function executionChoices() {
       box.onchange = () => {
         if (box.checked) runSelection.add(c);
         else runSelection.delete(c);
+        selectionStatus(visible);
       };
-      line.append(box, c.case_id + ' · ' + (c.scenario || '待填写场景'));
+      line.append(box, [c.case_id, c.requirement_id, c.scenario || '待填写场景'].filter(Boolean).join(' · '));
       return line;
     })
   );
+  selectionStatus(visible);
+}
+function executionChoices() {
+  runSelection = new Set(plan.cases.filter(c => runSelection.has(c)));
+  el('runCases').hidden = el('rangeMode').value !== 'subset';
+  showRunChoices();
   el('retryStopped').hidden = !plan.cases.some((c) => previousStops.includes(c.case_id));
 }
+function selectFilteredRuns(select) {
+  for (const c of visibleRunCases()) {
+    if (select) runSelection.add(c);
+    else runSelection.delete(c);
+  }
+  showRunChoices();
+}
+el('runFilter').oninput = showRunChoices;
+el('selectVisibleRuns').onclick = () => selectFilteredRuns(true);
+el('clearVisibleRuns').onclick = () => selectFilteredRuns(false);
 el('rangeMode').onchange = executionChoices;
 el('retryStopped').onclick = () => {
   el('rangeMode').value = 'subset';
@@ -299,6 +327,7 @@ el('file').onchange = async () => {
     showEvidenceScope();
     runSelection.clear();
     previousStops = [];
+    el('runFilter').value = '';
     el('rangeMode').value = 'all';
     selected = 0;
     dirty = false;

@@ -145,6 +145,7 @@ ol {
   margin-top: 20px;
 }
 #runChoices label {
+  overflow-wrap: anywhere;
   display: flex;
   gap: 0.5rem;
   align-items: baseline;
@@ -153,6 +154,7 @@ ol {
   width: auto;
 }
 #runCases {
+  min-inline-size: 0;
   border: 1px solid #cdd8d2;
   margin: 0.6rem 0;
 }
