@@ -7,7 +7,7 @@ const { run } = require('../runner');
 
 async function verify(channel) {
   const output = await fs.mkdtemp(path.join(os.tmpdir(), 'journey-csv-'));
-  const file = Buffer.from('\uFEFF记录号,最近复检不良数\r\n007,0\r\nUNSELECTED-RECORD-X,2\r\n');
+  const file = Buffer.from('\uFEFF记录号,最近复检不良数\r\n007,0\r\nEMPTY,\r\nMARKUP,<批次>\r\nUNSELECTED-RECORD-X,2\r\n');
   const server = http.createServer((req, res) => {
     if (req.url === '/handoff.csv') {
       res.writeHead(200, {'Content-Type':'text/csv', 'Content-Disposition':'attachment; filename="handoff.csv"'});
@@ -21,22 +21,32 @@ async function verify(channel) {
     await new Promise(resolve => server.listen(0,'127.0.0.1',resolve));
     const step = {action:'expectCsvCell', role:'link', name:'导出交班清单', keyColumn:'记录号', keyValue:'007',
       column:'最近复检不良数', value:'0'};
-    const makeCase = (id, value) => ({case_id:id, requirement_id:'QUALITY', scenario:'核对原表不良件数',
-      steps:[{action:'visit',path:'./'},{...step,value}]});
-    const result = await run({plan:{schema:1,title:'交班表',cases:[makeCase('A','0'), makeCase('B','1')]},
+    const makeCase = (id, value, keyValue = '007') => ({case_id:id, requirement_id:'QUALITY', scenario:'核对原表不良件数',
+      steps:[{action:'visit',path:'./'},{...step,value,keyValue}]});
+    const result = await run({plan:{schema:1,title:'交班表',cases:[
+      makeCase('A','0'), makeCase('B','1'), makeCase('C','','EMPTY'), makeCase('D','<批次>','MARKUP'),
+      makeCase('E','0','MISSING'),
+    ]},
       targets:[{version:'工位',baseUrl:'http://127.0.0.1:'+server.address().port+'/'}],channel,output,timeout:3000});
-    assert.deepEqual(result.report.results.map(r => r.result), ['passed','failed']);
+    assert.deepEqual(result.report.results.map(r => r.result), ['passed','failed','passed','passed','failed']);
     const digest = createHash('sha256').update(file).digest('hex');
-    for (const record of result.report.results) {
-      assert.deepEqual(record.steps.at(-1).csvDownload, {
-        name:'handoff.csv',bytes:file.length,sha256:digest,line:2,actual:'0',
-      });
-    }
+    const fileEvidence = { name: 'handoff.csv', bytes: file.length, sha256: digest };
+    assert.deepEqual(result.report.results.map(record => record.steps.at(-1).csvDownload), [
+      { ...fileEvidence, line: 2, actual: '0' },
+      { ...fileEvidence, line: 2, actual: '0' },
+      { ...fileEvidence, line: 3, actual: '' },
+      { ...fileEvidence, line: 4, actual: '<批次>' },
+      fileEvidence,
+    ]);
     const reason = result.report.results[1].reason;
     assert.match(reason,/预期为「1」，实际为「0」/);
     for (const report of ['report.html','report.md']) {
       const body = await fs.readFile(path.join(result.dir,report),'utf8');
       assert.ok(body.includes(digest));
+      assert.match(body, /CSV 第 2 行，实际值 (?:&quot;|")0(?:&quot;|")/);
+      assert.match(body, /CSV 第 3 行，实际值 (?:&quot;|"|&#34;){2}/);
+      assert.match(body, /CSV 第 4 行，实际值 (?:&quot;|")&lt;批次&gt;(?:&quot;|")/);
+      assert.ok(!body.includes('CSV 第 undefined 行'));
       assert.ok(!body.includes('UNSELECTED-RECORD-X'));
     }
     assert.ok(!(await fs.readdir(result.dir)).includes('handoff.csv'));

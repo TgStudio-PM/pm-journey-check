@@ -7,6 +7,7 @@ const { ZipFile } = require('yazl');
 const { html } = require('./html-report');
 const { createHash } = require('node:crypto');
 const { describeStep } = require('./plan');
+const { cellObservation } = require('./csv-download');
 function revision(item) {
   function ordered(value) {
     if (Array.isArray(value)) return value.map(ordered);
@@ -128,6 +129,7 @@ function markdown(report) {
     );
     for (const s of r.steps) {
       const description = describeStep(s.step);
+      const observation = cellObservation(s.csvDownload);
       out.push(
         '| ' +
           s.number +
@@ -137,6 +139,7 @@ function markdown(report) {
           escape(description) +
           (Number.isSafeInteger(s.actualCount) ? ' · 实际数量 ' + s.actualCount : '') +
           (s.csvDownload ? ' · 下载 ' + escape(s.csvDownload.name) + ' · SHA-256 ' + s.csvDownload.sha256 : '') +
+          (observation ? ' · ' + escape(observation) : '') +
           ' | ' +
           s.status +
           (s.screenshot ? ' [画面](' + s.screenshot + ')' : '') +
