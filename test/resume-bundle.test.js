@@ -9,8 +9,14 @@ const { csv, revision } = require('../reports');
 const sample = require('../example-plan.json');
 
 test('续跑证据包核对旧计划、目标、已执行范围及用例版本', async (t) => {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'pm-resume-bundle-'));
-  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const temporaryRoot = await fs.realpath(os.tmpdir());
+  const dir = await fs.mkdtemp(path.join(temporaryRoot, 'pm-resume-bundle-'));
+  t.after(async () => {
+    const checkedDir = await fs.realpath(dir);
+    assert.equal(path.dirname(checkedDir), temporaryRoot);
+    assert.ok(path.basename(checkedDir).startsWith('pm-resume-bundle-'));
+    await fs.rm(checkedDir, { recursive: true, force: true });
+  });
   const plan = structuredClone(sample);
   // Spreadsheet-safe ids and multiple versions must keep their original identities.
   plan.cases[0].case_id = '-first';
@@ -64,6 +70,14 @@ test('续跑证据包核对旧计划、目标、已执行范围及用例版本',
     fromRunId: 'stop-02', pending: later.interrupted.pending,
   });
 
+  const verifiedTargets = targets.map(target => ({ ...target, versionCheck: {path:'version.txt', text:target.version} }));
+  const moved = verifiedTargets.map((target, i) => ({ ...target, baseUrl: 'http://127.0.0.1:' + (9000 + i) + '/' }));
+  const verifiedReport = { ...later, targets: verifiedTargets };
+  await writeInputs(plan, verifiedReport);
+  assert.deepEqual((await resumeBundle(dir, [...moved].reverse())).targets, moved);
+  await assert.rejects(resumeBundle(dir, [
+    moved[0], { ...moved[1], versionCheck: {path:'version.txt', text:'不同版本'} },
+  ]), /目标配置与证据包不一致/);
   later.results[0].case_revision = 'wrong';
   await writeInputs(plan, later);
   await assert.rejects(resumeBundle(dir), /执行记录的用例版本/);

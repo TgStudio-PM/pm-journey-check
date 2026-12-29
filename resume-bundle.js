@@ -33,6 +33,25 @@ function checkCaseRevisions(plan, source) {
   }
 }
 
+function compatibleEndpoint(original, requested) {
+  return isDeepStrictEqual(original.versionCheck, requested.versionCheck) &&
+    (original.baseUrl === requested.baseUrl || Boolean(original.versionCheck));
+}
+function bindTargets(original, requested) {
+  const incoming = new Map(targetsFrom(requested).map(target => [target.version, target]));
+  if (incoming.size !== original.length) throw Error('指定的版本范围与证据包不一致');
+  return original.map((oldTarget) => {
+    const newTarget = incoming.get(oldTarget.version);
+    const oldApps = Object.entries(oldTarget.apps || {});
+    const newApps = newTarget?.apps || {};
+    const sameSystems = oldApps.length === Object.keys(newApps).length &&
+      oldApps.every(([alias, original]) => Object.hasOwn(newApps, alias) && compatibleEndpoint(original, newApps[alias]));
+    if (!newTarget || !sameSystems || !compatibleEndpoint(oldTarget, newTarget)) {
+      throw Error('指定的目标配置与证据包不一致。更换入口时需沿用原版本核对文件。');
+    }
+    return newTarget;
+  });
+}
 async function resumeBundle(directory, requestedTargets) {
   const [planBytes, reportBytes, casesBytes] = await Promise.all(
     ['plan.json', 'report.json', 'cases.csv'].map(name => fs.readFile(path.join(directory, name)))
@@ -42,9 +61,8 @@ async function resumeBundle(directory, requestedTargets) {
     throw Error('无法读取证据包批次号');
   if (!Array.isArray(report.interrupted?.pending) || !report.interrupted.pending.length)
     throw Error('证据包没有停止时尚未开始的用例');
-  const targets = targetsFrom(report.targets);
-  if (requestedTargets !== undefined && !isDeepStrictEqual(targets, targetsFrom(requestedTargets)))
-    throw Error('指定的目标配置与证据包的目标版本或入口不一致');
+  const originalTargets = targetsFrom(report.targets);
+  const targets = requestedTargets === undefined ? originalTargets : bindTargets(originalTargets, requestedTargets);
 
   const ids = plan.cases.map(item => item.case_id);
   if (!isDeepStrictEqual(ids, report.scope?.selected))

@@ -11,7 +11,8 @@ const { chromium } = require('playwright-core');
 const { serve } = require('../studio');
 
 async function verifyStopping(channel) {
-  const out = await fs.mkdtemp(path.join(os.tmpdir(), 'pm-partial-run-'));
+  const temporaryRoot = await fs.realpath(os.tmpdir());
+  const out = await fs.mkdtemp(path.join(temporaryRoot, 'pm-partial-run-'));
   const initialPlan = {
     schema: 1,
     title: '只留下已执行结果',
@@ -28,18 +29,31 @@ async function verifyStopping(channel) {
     response.writeHead(200, {'Content-Type': 'text/html; charset=utf-8'});
     response.end('<!doctype html><p>已经返回</p>');
   };
+  function sendVersion(req, res) {
+    const marker = /^\/(baseline|candidate)\/version.txt$/.exec(req.url);
+    if (!marker) return false;
+    res.end(marker[1]);
+    return true;
+  }
+  function isCaseRequest(req) {
+    return /^\/(baseline|candidate)\/(first|second)$/.test(req.url);
+  }
   const target = createServer((req, res) => {
-    if (/^\/(baseline|candidate)\/(first|second)$/.test(req.url)) visits.push(req.url);
-    if (req.url === '/baseline/first' && !held) held = res;
-    else finishPage(res);
+    if (sendVersion(req, res)) return;
+    if (isCaseRequest(req)) visits.push(req.url);
+    if (req.url === '/baseline/first' && !held) {
+      held = res;
+      target.emit('first-case', req);
+    } else finishPage(res);
   });
-  let app, browser;
+  let app, browser, movedTarget;
   try {
     target.listen(0, '127.0.0.1');
     await once(target, 'listening');
     const targets = ['baseline', 'candidate'].map((key, index) => ({
       version: index ? '候选工位' : '基线工位',
       baseUrl: 'http://127.0.0.1:' + target.address().port + '/' + key + '/',
+      versionCheck: {path:'version.txt', text:key},
     }));
     const [baseline, candidate] = targets.map(t => t.version);
     const pending = [
@@ -51,7 +65,7 @@ async function verifyStopping(channel) {
     browser = await chromium.launch(channel === 'chromium' ? {} : {channel});
     const page = await browser.newPage();
     await page.goto(app.url);
-    const arrival = once(target, 'request', {signal: AbortSignal.timeout(8000)});
+    const arrival = once(target, 'first-case', {signal: AbortSignal.timeout(8000)});
     await page.locator('#run').click();
     const [first] = await arrival;
     assert.equal(first.url, '/baseline/first');
@@ -114,9 +128,21 @@ async function verifyStopping(channel) {
     const originalFolder = path.join(out, report.run_id);
     const originalReport = await fs.readFile(path.join(originalFolder, 'report.json'));
     const restoredOutput = path.join(out, 'restarted');
+    const movedVisits = [];
+    movedTarget = createServer((req, res) => {
+      if (sendVersion(req, res)) return;
+      if (isCaseRequest(req)) movedVisits.push(req.url);
+      finishPage(res);
+    });
+    movedTarget.listen(0, '127.0.0.1');
+    await once(movedTarget, 'listening');
+    const movedHost = 'http://127.0.0.1:' + movedTarget.address().port;
+    const replacement = targets.map(item => ({ ...item, baseUrl: movedHost + new URL(item.baseUrl).pathname }));
+    const targetFile = path.join(out, 'moved-targets.json');
+    await fs.writeFile(targetFile, JSON.stringify(replacement.reverse()));
     const fresh = spawn(process.execPath, [
       path.resolve(__dirname, '../cli.js'), 'studio',
-      '--resume-dir', originalFolder, '--output', restoredOutput, '--browser', channel,
+      '--resume-dir', originalFolder, '--targets', targetFile, '--output', restoredOutput, '--browser', channel,
     ], { stdio: ['ignore', 'pipe', 'inherit'], windowsHide: true });
     const freshExit = once(fresh, 'exit');
     const lines = createInterface({ input: fresh.stdout });
@@ -134,10 +160,13 @@ async function verifyStopping(channel) {
       assert.equal(visits.length, 4);
       await continueFromBundle.click();
       await restoredPage.getByText('复验已结束，结果和截图已写入运行目录。').waitFor({timeout:15000});
-      assert.deepEqual(visits.slice(4), ['/baseline/second','/candidate/first','/candidate/second']);
+      assert.equal(visits.length, 4);
+      assert.deepEqual(movedVisits, ['/baseline/second','/candidate/first','/candidate/second']);
       const reportHref = await restoredPage.getByRole('link', {name:'report.json', exact:true}).getAttribute('href');
       const restoredReport = await (await restoredPage.request.get(new URL(reportHref, freshAddress).href)).json();
       assert.equal(restoredReport.continuation.fromRunId, report.run_id);
+      assert.deepEqual(restoredReport.targetChecks.map(entry => entry.state), ['matched','matched']);
+      assert.ok(restoredReport.targetChecks.every(entry => entry.url.startsWith(movedHost + '/')));
       assert.deepEqual(restoredReport.results.map(({version, case_id}) => ({version, case_id})), pending);
       assert.ok((await fs.readFile(path.join(originalFolder, 'report.json'))).equals(originalReport));
       await restoredPage.close();
@@ -146,7 +175,7 @@ async function verifyStopping(channel) {
       if (fresh.exitCode === null) fresh.kill();
       await freshExit;
     }
-    console.log('Live resume and a restarted workbench both ran only the three pending version cases.');
+    console.log('A restarted workbench verified both moved endpoints and ran only the three pending version cases.');
   } finally {
     if (held && !held.writableEnded) finishPage(held);
     if (browser) await browser.close();
@@ -155,7 +184,14 @@ async function verifyStopping(channel) {
       target.close(done);
       target.closeIdleConnections();
     });
-    await fs.rm(out, {recursive: true, force: true});
+    if (movedTarget) await new Promise(done => {
+      movedTarget.close(done);
+      movedTarget.closeIdleConnections();
+    });
+    const checkedOutput = await fs.realpath(out);
+    assert.equal(path.dirname(checkedOutput), temporaryRoot);
+    assert.ok(path.basename(checkedOutput).startsWith('pm-partial-run-'));
+    await fs.rm(checkedOutput, {recursive: true, force: true});
   }
 }
 verifyStopping(process.argv[2] || 'chromium').catch(error => {
