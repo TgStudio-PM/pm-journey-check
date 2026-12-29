@@ -85,7 +85,44 @@ async function verify(channel) {
     await page.reload();
     await page.waitForFunction(() => !document.getElementById('run').disabled);
     assert.equal(await page.locator('#scenario').inputValue(), '经办人修订了复验步骤说明');
-    console.log('Studio kept historical evidence attached to the submitted plan and replayed the revised case.');
+    const cases = [
+      ['C-11', 'REQ-ALPHA', '导出原表'],
+      ['C-12', 'REQ-BETA', '核对缺件'],
+      ['C-13', 'REQ-ALPHA', '查看历史回执'],
+    ].map(([case_id, requirement_id, scenario]) => ({
+      ...sample.cases[0], case_id, requirement_id, scenario,
+    }));
+    await page.locator('#file').setInputFiles({
+      name:'subset.json', mimeType:'application/json',
+      buffer: Buffer.from(JSON.stringify({...sample, cases})),
+    });
+    await page.getByText('已打开 subset.json', {exact:true}).waitFor();
+    await page.locator('#rangeMode').selectOption('subset');
+    const filter = page.locator('#runFilter');
+    const choices = page.locator('#runChoices input');
+    const selectedCount = page.locator('#runSelectionStatus');
+    const pickAll = page.getByRole('button', {name:'勾选筛选结果'});
+    await filter.fill('req-alpha');
+    assert.equal(await choices.count(), 2);
+    await pickAll.click();
+    await filter.fill('核对缺件');
+    assert.equal(await choices.count(), 1);
+    assert.equal(await choices.first().isChecked(), false);
+    assert.match(await selectedCount.innerText(), /本轮已选 2 条/);
+    await pickAll.click();
+    await filter.fill('C-11');
+    await page.getByRole('button', {name:'取消筛选结果'}).click();
+    await filter.fill('无匹配');
+    assert.equal(await choices.count(), 0);
+    assert.ok(await pickAll.isDisabled());
+    assert.match(await selectedCount.innerText(), /本轮已选 2 条/);
+    await page.locator('#run').click();
+    await page.waitForFunction(() => !document.getElementById('run').disabled);
+    assert.equal(await page.locator('#outcomes article').count(), 4);
+    assert.doesNotMatch(await page.locator('#outcomes').innerText(), /C-11/);
+    assert.match(await page.locator('#outcomes').innerText(), /C-12/);
+    assert.match(await page.locator('#outcomes').innerText(), /C-13/);
+    console.log('Studio preserved selected cases across filters and executed only the chosen subset.');
   } finally {
     if (browser) await browser.close();
     if (app) await app.close();
