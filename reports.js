@@ -135,6 +135,7 @@ function markdown(report) {
           escape(s.label) +
           ' | ' +
           escape(description) +
+          (Number.isSafeInteger(s.actualCount) ? ' · 实际数量 ' + s.actualCount : '') +
           (s.csvDownload ? ' · 下载 ' + escape(s.csvDownload.name) + ' · SHA-256 ' + s.csvDownload.sha256 : '') +
           ' | ' +
           s.status +

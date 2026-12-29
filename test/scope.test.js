@@ -27,3 +27,25 @@ test('相同嵌套定位的键序不影响路径版本', () => {
   b.steps[2].within[1] = { cell: 'A-17', role: 'row' };
   assert.equal(revision(a), revision(b));
 });
+
+test('数量为非负整数，可省略名称，用例版本反映数量变化', () => {
+  const planWithCount = structuredClone(plan);
+  const item = planWithCount.cases[0];
+  const count = { action: 'expectRoleCount', role: 'row', count: 0 };
+  item.steps.push(count);
+  validate(planWithCount);
+  assert.equal(describeStep(count), '控件角色「row」，预期数量「0」');
+  const baseline = revision(item);
+  count.count = 1;
+  assert.notEqual(revision(item), baseline);
+  for (const value of [undefined, null, '0', -1, 0.5, Number.MAX_SAFE_INTEGER + 1]) {
+    count.count = value;
+    assert.throws(() => validate(planWithCount), /预期数量须为非负整数/);
+  }
+  count.count = 0;
+  count.name = 23;
+  assert.throws(() => validate(planWithCount), /可见名称须为文本/);
+  delete count.name;
+  count.role = 'separator';
+  assert.throws(() => validate(planWithCount), /控件角色不在可选范围内/);
+});

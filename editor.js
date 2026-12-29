@@ -122,15 +122,24 @@ function renderSteps() {
         const label = document.createElement('label'),
           input = document.createElement(['role', 'state'].includes(key) ? 'select' : 'input');
         if (key === 'role') {
-          const roles = s.action === 'expectCsvCell' ? ['button', 'link'] : JourneyPlan.roles;
-          for (const role of roles) input.add(new Option(role, role));
+          for (const role of JourneyPlan.rolesFor(s.action)) input.add(new Option(role, role));
         }
         if (key === 'state')
           for (const state of JourneyPlan.states) input.add(new Option(state, state));
+        if (key === 'count') {
+          input.type = 'number';
+          input.min = '0';
+          input.step = '1';
+        }
         input.value = s[key] ?? '';
         input.setAttribute('aria-label', '第 ' + (i + 1) + ' 步 ' + title);
         input.oninput = () => {
-          s[key] = input.value;
+          if (key === 'count') {
+            if (input.value === '') delete s.count;
+            else s.count = input.valueAsNumber;
+          } else if (key === 'name' && s.action === 'expectRoleCount' && input.value === '') {
+            delete s.name;
+          } else s[key] = input.value;
           change();
         };
         label.append(title, input);
@@ -244,9 +253,11 @@ for (const [action, definition] of Object.entries(JourneyPlan.actions))
 el('addStep').onclick = () => {
   const action = el('newAction').value,
     s = { action };
-  for (const [key] of JourneyPlan.actions[action].fields)
+  for (const [key] of JourneyPlan.actions[action].fields) {
+    if (action === 'expectRoleCount' && (key === 'count' || key === 'name')) continue;
     s[key] =
       key === 'role' ? 'button' : key === 'state' ? 'enabled' : key === 'path' ? 'index.html' : '';
+  }
   current().steps.push(s);
   change();
   renderSteps();
