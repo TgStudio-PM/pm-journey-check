@@ -1,5 +1,6 @@
 'use strict';
 const { describeStep } = require('./plan');
+const { cellObservation } = require('./csv-download');
 function text(value) {
   return String(value ?? '').replace(
     /[&<>"']/g,
@@ -18,6 +19,7 @@ function section(r) {
   const rows = r.steps
     .map((s) => {
       const args = describeStep(s.step);
+      const observation = cellObservation(s.csvDownload);
       return (
         '<tr><td>' +
         s.number +
@@ -31,6 +33,7 @@ function section(r) {
         (Number.isSafeInteger(s.actualCount) ? '<p>实际数量 ' + s.actualCount + '</p>' : '') +
         (s.csvDownload ? '<p>' + text(s.csvDownload.name) + ' · ' + s.csvDownload.bytes +
           ' 字节<br>SHA-256 ' + text(s.csvDownload.sha256) + '</p>' : '') +
+        (observation ? '<p>' + text(observation) + '</p>' : '') +
         screenshot(s.screenshot, '查看步骤画面') +
         '</td></tr>'
       );

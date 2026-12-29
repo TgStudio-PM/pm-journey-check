@@ -104,4 +104,8 @@ async function checkDownload(page, control, check, timeout) {
     await download.delete().catch(() => {});
   }
 }
-module.exports = { readCSV, checkCell, checkDownload };
+function cellObservation(evidence) {
+  if (!Number.isSafeInteger(evidence?.line) || typeof evidence.actual !== 'string') return '';
+  return 'CSV 第 ' + evidence.line + ' 行，实际值 ' + JSON.stringify(evidence.actual);
+}
+module.exports = { readCSV, checkCell, checkDownload, cellObservation };
