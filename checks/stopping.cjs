@@ -20,24 +20,31 @@ async function verifyStopping(channel) {
       steps: [{action: 'visit', path: key}, {action: 'expectText', text: '已经返回'}],
     })),
   };
-  let held, secondVisits = 0;
+  let held;
+  const visits = [];
   const finishPage = response => {
     response.writeHead(200, {'Content-Type': 'text/html; charset=utf-8'});
     response.end('<!doctype html><p>已经返回</p>');
   };
   const target = createServer((req, res) => {
-    if (req.url === '/first') held = res;
-    else {
-      if (req.url === '/second') secondVisits++;
-      finishPage(res);
-    }
+    if (/^\/(baseline|candidate)\/(first|second)$/.test(req.url)) visits.push(req.url);
+    if (req.url === '/baseline/first' && !held) held = res;
+    else finishPage(res);
   });
   let app, browser;
   try {
     target.listen(0, '127.0.0.1');
     await once(target, 'listening');
-    const version = '交接工位';
-    const targets = [{version, baseUrl: 'http://127.0.0.1:' + target.address().port + '/'}];
+    const targets = ['baseline', 'candidate'].map((key, index) => ({
+      version: index ? '候选工位' : '基线工位',
+      baseUrl: 'http://127.0.0.1:' + target.address().port + '/' + key + '/',
+    }));
+    const [baseline, candidate] = targets.map(t => t.version);
+    const pending = [
+      {version:baseline,case_id:'STOP-2'},
+      {version:candidate,case_id:'STOP-1'},
+      {version:candidate,case_id:'STOP-2'},
+    ];
     app = await serve({targets, channel, output: out, timeout: 15000, initialPlan});
     browser = await chromium.launch(channel === 'chromium' ? {} : {channel});
     const page = await browser.newPage();
@@ -45,23 +52,24 @@ async function verifyStopping(channel) {
     const arrival = once(target, 'request', {signal: AbortSignal.timeout(8000)});
     await page.locator('#run').click();
     const [first] = await arrival;
-    assert.equal(first.url, '/first');
+    assert.equal(first.url, '/baseline/first');
     await page.getByRole('button', {name:'当前用例完成后停止'}).click();
     await page.getByText(/正在等待当前用例完成/).waitFor({timeout:5000});
     await page.reload();
     await page.getByText(/正在等待当前用例完成/).waitFor({timeout:5000});
     assert.ok(await page.locator('#stopRun').isDisabled());
     finishPage(held);
-    await page.getByText(/已停止，1 条版本用例未开始/).waitFor({timeout:8000});
-    assert.equal(secondVisits, 0);
+    await page.getByText(/已停止，3 条版本用例未开始/).waitFor({timeout:8000});
+    assert.deepEqual(visits, ['/baseline/first']);
     const links = async label => {
       const href = await page.getByRole('link', {name:label, exact:true}).getAttribute('href');
       const response = await page.request.get(new URL(href, app.url).href);
       assert.ok(response.ok());
       return response;
     };
-    const report = await (await links('report.json')).json();
-    assert.deepEqual(report.interrupted.pending, [{version, case_id:'STOP-2'}]);
+    const firstReport = await links('report.json');
+    const report = await firstReport.json();
+    assert.deepEqual(report.interrupted.pending, pending);
     assert.deepEqual(report.results.map(r => [r.case_id, r.result]), [['STOP-1','passed']]);
     assert.ok(report.results[0].screenshot in report.screenshotSha256);
     const runs = await (await links('runs.csv')).text();
@@ -71,11 +79,35 @@ async function verifyStopping(channel) {
     const markdown = await (await links('report.md')).text();
     for (const content of [html, markdown]) {
       assert.match(content, /停止后未开始的用例/);
-      assert.match(content, /交接工位 · STOP-2/);
+      assert.match(content, /基线工位 · STOP-2/);
     }
     assert.deepEqual(await (await links('下载本轮计划')).json(), initialPlan);
     assert.ok((await (await links('下载完整证据包')).body()).length > 1000);
-    console.log('Studio stopped between real browser cases and preserved partial evidence after refresh.');
+    const previousLink = await page.getByRole('link', {name:'打开复验报告'}).getAttribute('href');
+    await page.locator('#title').fill('另一份正在修改的计划');
+    await page.getByRole('button', {name:'续跑上一轮未开始的用例'}).click();
+    await page.getByText('复验已结束，结果和截图已写入运行目录。').waitFor({timeout:15000});
+    assert.deepEqual(visits, ['/baseline/first','/baseline/second','/candidate/first','/candidate/second']);
+    assert.equal(await page.locator('#title').inputValue(), '另一份正在修改的计划');
+    assert.match(await page.locator('#evidenceScope').innerText(), /当前计划已编辑/);
+    const next = await (await links('report.json')).json();
+    assert.equal(next.title, initialPlan.title);
+    assert.deepEqual(next.continuation, { fromRunId: report.run_id, scheduled: pending });
+    assert.deepEqual(next.results.map(({version, case_id}) => ({version, case_id})), pending);
+    assert.ok(next.results.every(row => row.result === 'passed'));
+    assert.deepEqual(next.comparisons.map(row => row.case_id), ['STOP-2']);
+    const linkedOriginal = page.getByRole('link', {name:'打开续跑前的报告'});
+    assert.equal(await linkedOriginal.getAttribute('href'), previousLink);
+    assert.equal((await (await links('打开续跑前的报告')).text()), html);
+    assert.match(await (await links('打开复验报告')).text(), /续跑范围/);
+    assert.match(await (await links('report.md')).text(), /续跑范围/);
+    const resumeEndpoint = new URL(previousLink.replace('report.html','resume'), app.url);
+    const session = await (await page.request.get(new URL('session', app.url).href)).json();
+    const rejected = await page.request.post(resumeEndpoint.href, {
+      headers: {Origin: resumeEndpoint.origin, 'X-Journey-Token': session.token},
+    });
+    assert.equal(rejected.status(), 409);
+    console.log('Studio resumed the three pending version cases without repeating the completed baseline case.');
   } finally {
     if (held && !held.writableEnded) finishPage(held);
     if (browser) await browser.close();

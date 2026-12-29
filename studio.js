@@ -63,6 +63,56 @@ async function serve(config) {
     const plan = validate(data);
     return { plan, scope: caseScope(plan) };
   }
+  function startRun(plan, caseIds, scope, continuation) {
+    const id = randomUUID(),
+      job = {
+        id,
+        title: plan.title,
+        status: 'running',
+        total: continuation?.pending.length ?? targets.length * scope.selected.length,
+        scope,
+        progress: [],
+        previousJob: continuation?.previousJob,
+      };
+    jobs.set(id, job);
+    active = id;
+    lastJob = id;
+    lastPlan = plan;
+    lastCaseIds = caseIds;
+    running = run({
+      ...config,
+      targets,
+      plan,
+      caseIds,
+      continuation,
+      onProgress: (p) => job.progress.push(p),
+      shouldStop: () => Boolean(job.stopRequested),
+    })
+      .then((result) => {
+        job.status = 'done';
+        job.directory = result.dir;
+        job.runId = result.report.run_id;
+        job.comparisons = result.report.comparisons;
+        job.interrupted = result.report.interrupted;
+        job.targetChecks = result.report.targetChecks;
+        job.results = result.report.results.map((r) => ({
+          case_id: r.case_id,
+          version: r.version,
+          result: r.result,
+          reason: r.reason,
+          screenshot: r.screenshot,
+        }));
+      })
+      .catch((e) => {
+        job.status = 'error';
+        job.error = e.message;
+      })
+      .finally(() => {
+        active = null;
+        running = null;
+      });
+    return id;
+  }
   const server = http.createServer(async (req, res) => {
     try {
       if (req.headers.host !== new URL(origin).host) {
@@ -93,50 +143,28 @@ async function serve(config) {
           json(res, 409, { error: '当前已有复验任务正在执行' });
           return;
         }
-        const id = randomUUID(),
-          job = {
-            id,
-            title: plan.title,
-            status: 'running',
-            total: targets.length * scope.selected.length,
-            scope,
-            progress: [],
-          };
-        jobs.set(id, job);
-        active = id;
-        lastJob = id;
-        lastPlan = plan;
-        lastCaseIds = caseIds;
-        running = run({
-          ...config,
-          targets,
-          plan,
-          caseIds,
-          onProgress: (p) => job.progress.push(p),
-          shouldStop: () => Boolean(job.stopRequested),
-        })
-          .then((result) => {
-            job.status = 'done';
-            job.directory = result.dir;
-            job.comparisons = result.report.comparisons;
-            job.interrupted = result.report.interrupted;
-            job.targetChecks = result.report.targetChecks;
-            job.results = result.report.results.map((r) => ({
-              case_id: r.case_id,
-              version: r.version,
-              result: r.result,
-              reason: r.reason,
-              screenshot: r.screenshot,
-            }));
-          })
-          .catch((e) => {
-            job.status = 'error';
-            job.error = e.message;
-          })
-          .finally(() => {
-            active = null;
-            running = null;
-          });
+        const id = startRun(plan, caseIds, scope);
+        json(res, 202, { id });
+        return;
+      }
+      const resume = /^\/runs\/([a-f\d-]+)\/resume$/.exec(url.pathname);
+      if (req.method === 'POST' && resume) {
+        if (!authorized(req)) {
+          json(res, 403, { error: '请从本地工作台继续' });
+          return;
+        }
+        const previous = jobs.get(resume[1]);
+        if (active || lastJob !== resume[1] || !previous?.interrupted?.pending.length) {
+          json(res, 409, { error: '此批次已更新或没有未开始的用例，请刷新查看最新记录' });
+          return;
+        }
+        const { pending } = previous.interrupted;
+        const caseIds = [...new Set(pending.map((row) => row.case_id))];
+        const id = startRun(lastPlan, caseIds, caseScope(lastPlan, caseIds), {
+          previousJob: previous.id,
+          fromRunId: previous.runId,
+          pending,
+        });
         json(res, 202, { id });
         return;
       }

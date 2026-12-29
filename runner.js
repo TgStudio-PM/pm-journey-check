@@ -298,6 +298,7 @@ async function run({
   timeout = 5000,
   capture = 'final',
   caseIds,
+  continuation,
   onProgress = () => {},
   shouldStop = () => false,
 }) {
@@ -305,6 +306,23 @@ async function run({
   const scope = caseScope(plan, caseIds),
     chosen = new Set(scope.selected);
   const checked = targetsFrom(targets);
+  const pendingByVersion = new Map();
+  for (const { version, case_id } of continuation?.pending || []) {
+    if (!pendingByVersion.has(version)) pendingByVersion.set(version, new Set());
+    pendingByVersion.get(version).add(case_id);
+  }
+  const selected = plan.cases.map((item, index) => ({ item, index })).filter(({ item }) => chosen.has(item.case_id));
+  const scheduled = checked.map((target) =>
+    continuation
+      ? selected.filter(({ item }) => pendingByVersion.get(target.version)?.has(item.case_id))
+      : selected
+  );
+  const requested = checked.flatMap((target, index) => scheduled[index].map(({ item }) => ({
+    version: target.version,
+    case_id: item.case_id,
+  })));
+  if (continuation && requested.length !== continuation.pending.length)
+    throw Error('续跑用例与原计划或目标版本不匹配');
   if (!Number.isInteger(timeout) || timeout < 100 || timeout > 120000)
     throw Error('等待时间须在 100 至 120000 毫秒之间');
   if (!['final', 'checks', 'steps'].includes(capture))
@@ -329,13 +347,14 @@ async function run({
       targetChecks: [],
       results: [],
     };
+    if (continuation) report.continuation = { fromRunId: continuation.fromRunId, scheduled: requested };
     targetsLoop: for (const [t, target] of checked.entries()) {
       if (shouldStop()) break;
+      if (!scheduled[t].length) continue;
       const primary = await verifyTarget(target, timeout);
       report.targetChecks.push(primary);
       const appChecks = new Map();
-      for (const [c, item] of plan.cases.entries()) {
-        if (!chosen.has(item.case_id)) continue;
+      for (const { item, index } of scheduled[t]) {
         if (shouldStop()) break targetsLoop;
         let marker = primary;
         for (const app of new Set(item.steps.map((s) => s.app).filter(Boolean))) {
@@ -351,7 +370,7 @@ async function run({
           if (marker.state !== 'blocked' && appChecks.get(app).state === 'blocked')
             marker = appChecks.get(app);
         }
-        const id = 'T' + (t + 1) + '-C' + (c + 1);
+        const id = 'T' + (t + 1) + '-C' + (index + 1);
         const result =
           marker.state === 'blocked'
             ? {
@@ -371,9 +390,7 @@ async function run({
         onProgress({ version: target.version, case_id: item.case_id, result: result.result });
       }
     }
-    const pending = checked
-      .flatMap((target) => scope.selected.map((case_id) => ({version: target.version, case_id})))
-      .slice(report.results.length);
+    const pending = requested.slice(report.results.length);
     if (pending.length) report.interrupted = {pending};
     report.finishedAt = new Date().toISOString();
     report.comparisons = compare(report);

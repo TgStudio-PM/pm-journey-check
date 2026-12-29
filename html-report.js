@@ -128,6 +128,12 @@ function html(report) {
         text(report.scope.omitted.join('、')) +
         '</p>'
       : '') +
+    (report.continuation
+      ? '<h2>续跑范围</h2><p>接续批次　' + text(report.continuation.fromRunId) + '</p><ul>' +
+        report.continuation.scheduled.map(({version, case_id}) =>
+          '<li>' + text(version) + ' · ' + text(case_id) + '</li>').join('') +
+        '</ul>'
+      : '') +
     (report.interrupted
       ? '<h2>停止后未开始的用例</h2><ul>' +
         report.interrupted.pending.map(({version, case_id}) =>
