@@ -315,6 +315,15 @@ el('save').onclick = () => {
     message(e.message);
   }
 };
+function linkPreviousReport(previousJob) {
+  if (!previousJob) return;
+  const link = document.createElement('a');
+  link.href = '/runs/' + previousJob + '/report.html';
+  link.textContent = '打开续跑前的报告';
+  link.target = '_blank';
+  link.rel = 'noopener';
+  el('artifacts').append(link);
+}
 function showResults(job) {
   previousStops = evidence.plan !== plan ? [] : [
     ...new Set(
@@ -347,6 +356,14 @@ function showResults(job) {
       }
       return a;
     })
+  );
+  linkPreviousReport(job.previousJob);
+  const resume = el('resumeRun');
+  resume.hidden = !job.interrupted?.pending.length;
+  resume.onclick = resume.hidden ? null : () => launchRun(
+    '/runs/' + job.id + '/resume',
+    evidence,
+    '正在按上一轮提交的计划继续未开始的版本用例。'
   );
   if (job.targetChecks?.length) {
     const ul = document.createElement('ul');
@@ -424,7 +441,10 @@ async function follow(id) {
         (job.status === 'running' && job.stopRequested ? ' 正在等待当前用例完成。' : '');
       if (job.status === 'running') await new Promise((resolve) => setTimeout(resolve, 450));
     } while (job.status === 'running');
-    if (job.status === 'error') throw Error(job.error);
+    if (job.status === 'error') {
+      linkPreviousReport(job.previousJob);
+      throw Error(job.error);
+    }
     showResults(job);
     if (job.interrupted) {
       const count = job.interrupted.pending.length;
@@ -438,29 +458,45 @@ async function follow(id) {
     stop.onclick = null;
   }
 }
-el('run').onclick = async () => {
+async function launchRun(url, submitted, notice, payload) {
+  const resume = el('resumeRun');
+  el('run').disabled = true;
+  resume.disabled = true;
   try {
-    JourneyPlan.validate(plan);
-    const caseIds =
-      el('rangeMode').value === 'all' ? undefined : [...runSelection].map((c) => c.case_id);
-    JourneyPlan.caseScope(plan, caseIds);
-    el('run').disabled = true;
-    const submitted = { plan, edition, title: plan.title };
-    const job = await json('/runs', {
+    const job = await json(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Journey-Token': session.token },
-      body: JSON.stringify({ plan, caseIds }),
+      body: payload,
     });
     evidence = submitted;
+    resume.hidden = true;
+    resume.onclick = null;
     showEvidenceScope();
     el('artifacts').replaceChildren();
     el('outcomes').replaceChildren();
-    message('正在使用当前计划快照执行复验。');
+    message(notice);
     await follow(job.id);
   } catch (e) {
     message(e.message);
   } finally {
     el('run').disabled = !session;
+    resume.disabled = false;
+  }
+}
+el('run').onclick = () => {
+  try {
+    JourneyPlan.validate(plan);
+    const caseIds =
+      el('rangeMode').value === 'all' ? undefined : [...runSelection].map((c) => c.case_id);
+    JourneyPlan.caseScope(plan, caseIds);
+    return launchRun(
+      '/runs',
+      { plan, edition, title: plan.title },
+      '正在使用当前计划快照执行复验。',
+      JSON.stringify({ plan, caseIds })
+    );
+  } catch (error) {
+    message(error.message);
   }
 };
 window.addEventListener('beforeunload', (e) => {

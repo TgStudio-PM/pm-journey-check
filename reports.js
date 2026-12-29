@@ -67,6 +67,16 @@ function markdown(report) {
       '本轮未执行　' + report.scope.omitted.map(escape).join('、'),
       ''
     );
+  if (report.continuation)
+    out.push(
+      '## 续跑范围',
+      '',
+      '接续批次　' + escape(report.continuation.fromRunId),
+      '',
+      ...report.continuation.scheduled.map(({version, case_id}) =>
+        '- ' + escape(version) + ' · ' + escape(case_id)),
+      ''
+    );
   if (report.interrupted)
     out.push(
       '## 停止后未开始的用例',
