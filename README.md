@@ -52,6 +52,8 @@ npm start
 
 仓库还提供一个可直接复验[验收数据诊断](https://github.com/TgStudio-PM/PM-product-workflow/tree/main/tools/acceptance-audit)公开页面源码的[示例计划](examples/audit-plan.json)。在该项目目录启动本机静态服务器，将 targets.json 指向其端口，再用下列命令执行。
 
+验收停止和续跑后的两批结果时，保留同一份 `cases.csv`，把两份 `runs.csv` 的执行行合并为一张表，只保留一行表头。每批证据包各自解压。在 PM-product-workflow 的验收诊断中选择两个解压目录共同所在的上级目录，或在 CLI 为每个解压目录分别填写一次 `--evidence-dir`。工具按执行行的 `run_id` 找到所属证据。
+
 两张表也保留 case_revision。它由用例、关联需求、场景及有序步骤生成。两轮同号用例的步骤或预期发生变化时，可据此区分。runs.csv 的 run_id 对应本轮证据目录，汇总多轮记录后可定位所属批次。
 
 每个证据包含一份可重新导入工作台的 `plan.json`。只选部分用例时，计划保留本轮所选用例的完整步骤，包括失败或阻塞后未执行的步骤。接收人解压后可运行 `node cli.js studio --plan "交接目录/plan.json" --targets "本机目标.json"`，工作台会预载交接计划，核对目标后点击运行。Windows 包也可运行 `Start-Journey.cmd --plan "计划绝对路径" --targets "配置绝对路径"`。计划包含步骤里填写的测试值，分享前请核对。运行后继续编辑或切换计划，工作台会标出已有结果所属的提交版本。切换到另一份计划后，即使用例编号相同，也须按新计划选择复验范围。
