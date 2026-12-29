@@ -104,4 +104,4 @@ async function checkDownload(page, control, check, timeout) {
     await download.delete().catch(() => {});
   }
 }
-module.exports = { checkCell, checkDownload };
+module.exports = { readCSV, checkCell, checkDownload };
