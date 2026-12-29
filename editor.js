@@ -324,6 +324,12 @@ function linkPreviousReport(previousJob) {
   link.rel = 'noopener';
   el('artifacts').append(link);
 }
+function offerResume(url, submitted, notice, label) {
+  const resume = el('resumeRun');
+  resume.hidden = false;
+  resume.textContent = label;
+  resume.onclick = () => launchRun(url, submitted, notice);
+}
 function showResults(job) {
   previousStops = evidence.plan !== plan ? [] : [
     ...new Set(
@@ -358,13 +364,14 @@ function showResults(job) {
     })
   );
   linkPreviousReport(job.previousJob);
-  const resume = el('resumeRun');
-  resume.hidden = !job.interrupted?.pending.length;
-  resume.onclick = resume.hidden ? null : () => launchRun(
-    '/runs/' + job.id + '/resume',
-    evidence,
-    '正在按上一轮提交的计划继续未开始的版本用例。'
-  );
+  if (job.interrupted?.pending.length) {
+    offerResume(
+      '/runs/' + job.id + '/resume',
+      evidence,
+      '正在按上一轮提交的计划继续未开始的版本用例。',
+      '续跑上一轮未开始的用例'
+    );
+  }
   if (job.targetChecks?.length) {
     const ul = document.createElement('ul');
     for (const c of job.targetChecks) {
@@ -543,6 +550,15 @@ async function start() {
       } catch (error) {
         message(error.message);
       }
+    } else if (session.initialResume) {
+      offerResume(
+        '/resume-bundle',
+        { plan: loadedPlan, edition, title: loadedPlan.title },
+        '正在按证据包中的原计划续跑。',
+        '续跑证据包中的未开始用例'
+      );
+      message('已读取批次 ' + session.initialResume.fromRunId + '，有 ' +
+        session.initialResume.count + ' 条版本用例尚未开始。请核对目标后续跑。');
     } else if (keepEditor) message('已连接本地执行器，当前计划已保留。');
     else if (session.initialPlan) message('已载入启动时指定的计划，请核对目标版本后运行。');
     else message('已载入示例计划。使用自己的原型时可导入匹配的计划。');

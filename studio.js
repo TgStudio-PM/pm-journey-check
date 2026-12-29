@@ -113,6 +113,10 @@ async function serve(config) {
       });
     return id;
   }
+  function startContinuation(plan, continuation) {
+    const caseIds = [...new Set(continuation.pending.map((row) => row.case_id))];
+    return startRun(plan, caseIds, caseScope(plan, caseIds), continuation);
+  }
   const server = http.createServer(async (req, res) => {
     try {
       if (req.headers.host !== new URL(origin).host) {
@@ -126,7 +130,23 @@ async function serve(config) {
         return;
       }
       if (req.method === 'GET' && url.pathname === '/session') {
-        json(res, 200, { token, targets, lastJob, lastPlan, lastCaseIds, initialPlan: lastPlan ? undefined : initialPlan });
+        const initialResume = !lastJob && config.initialResume ? {
+          fromRunId: config.initialResume.fromRunId,
+          count: config.initialResume.pending.length,
+        } : undefined;
+        json(res, 200, { token, targets, lastJob, lastPlan, lastCaseIds,
+          initialPlan: lastPlan ? undefined : initialPlan, initialResume });
+        return;
+      }
+      if (req.method === 'POST' && url.pathname === '/resume-bundle') {
+        if (!authorized(req)) {
+          json(res, 403, { error: '请从本地工作台继续' });
+        } else if (lastJob || !config.initialResume) {
+          json(res, 409, { error: '已开始其他批次，请刷新查看最新记录' });
+        } else {
+          const id = startContinuation(initialPlan, config.initialResume);
+          json(res, 202, { id });
+        }
         return;
       }
       if (req.method === 'POST' && url.pathname === '/runs') {
@@ -158,12 +178,10 @@ async function serve(config) {
           json(res, 409, { error: '此批次已更新或没有未开始的用例，请刷新查看最新记录' });
           return;
         }
-        const { pending } = previous.interrupted;
-        const caseIds = [...new Set(pending.map((row) => row.case_id))];
-        const id = startRun(lastPlan, caseIds, caseScope(lastPlan, caseIds), {
+        const id = startContinuation(lastPlan, {
           previousJob: previous.id,
           fromRunId: previous.runId,
-          pending,
+          pending: previous.interrupted.pending,
         });
         json(res, 202, { id });
         return;

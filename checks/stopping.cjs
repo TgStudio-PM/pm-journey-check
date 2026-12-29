@@ -4,6 +4,8 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const os = require('node:os');
 const { createServer } = require('node:http');
+const { spawn } = require('node:child_process');
+const { createInterface } = require('node:readline');
 const { once } = require('node:events');
 const { chromium } = require('playwright-core');
 const { serve } = require('../studio');
@@ -107,7 +109,44 @@ async function verifyStopping(channel) {
       headers: {Origin: resumeEndpoint.origin, 'X-Journey-Token': session.token},
     });
     assert.equal(rejected.status(), 409);
-    console.log('Studio resumed the three pending version cases without repeating the completed baseline case.');
+    await app.close();
+    app = null;
+    const originalFolder = path.join(out, report.run_id);
+    const originalReport = await fs.readFile(path.join(originalFolder, 'report.json'));
+    const restoredOutput = path.join(out, 'restarted');
+    const fresh = spawn(process.execPath, [
+      path.resolve(__dirname, '../cli.js'), 'studio',
+      '--resume-dir', originalFolder, '--output', restoredOutput, '--browser', channel,
+    ], { stdio: ['ignore', 'pipe', 'inherit'], windowsHide: true });
+    const freshExit = once(fresh, 'exit');
+    const lines = createInterface({ input: fresh.stdout });
+    try {
+      const firstLine = await Promise.race([
+        once(lines, 'line', {signal: AbortSignal.timeout(8000)}).then(([line]) => line),
+        freshExit.then(([code]) => { throw Error('新工作台未启动 ' + code); }),
+      ]);
+      const freshAddress = firstLine.match(/http:\/\/127\.0\.0\.1:\d+\//)?.[0];
+      assert.ok(freshAddress);
+      const restoredPage = await browser.newPage();
+      await restoredPage.goto(freshAddress);
+      const continueFromBundle = restoredPage.getByRole('button', {name:'续跑证据包中的未开始用例'});
+      await continueFromBundle.waitFor();
+      assert.equal(visits.length, 4);
+      await continueFromBundle.click();
+      await restoredPage.getByText('复验已结束，结果和截图已写入运行目录。').waitFor({timeout:15000});
+      assert.deepEqual(visits.slice(4), ['/baseline/second','/candidate/first','/candidate/second']);
+      const reportHref = await restoredPage.getByRole('link', {name:'report.json', exact:true}).getAttribute('href');
+      const restoredReport = await (await restoredPage.request.get(new URL(reportHref, freshAddress).href)).json();
+      assert.equal(restoredReport.continuation.fromRunId, report.run_id);
+      assert.deepEqual(restoredReport.results.map(({version, case_id}) => ({version, case_id})), pending);
+      assert.ok((await fs.readFile(path.join(originalFolder, 'report.json'))).equals(originalReport));
+      await restoredPage.close();
+    } finally {
+      lines.close();
+      if (fresh.exitCode === null) fresh.kill();
+      await freshExit;
+    }
+    console.log('Live resume and a restarted workbench both ran only the three pending version cases.');
   } finally {
     if (held && !held.writableEnded) finishPage(held);
     if (browser) await browser.close();

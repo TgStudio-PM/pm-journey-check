@@ -7,6 +7,7 @@ const { run } = require('./runner'),
 const { readJSON } = require('./plan');
 const help = `本地原型路径复验
   node cli.js studio [--open] [--plan plan.json] [--targets targets.json] [--output journey-results] [--browser auto]
+  node cli.js studio --resume-dir 解压后的证据目录 [--targets targets.json] [--open]
   node cli.js demo [--plan examples/handoff-plan.json] [--output journey-results] [--browser auto]
   node cli.js run --plan plan.json --targets targets.json [--output journey-results] [--browser auto] [--timeout 5000]
 
@@ -22,7 +23,7 @@ function args(argv) {
     command === 'run'
       ? ['plan', 'targets', 'output', 'browser', 'timeout']
       : command === 'studio'
-        ? ['targets', 'plan', 'output', 'browser', 'timeout']
+        ? ['targets', 'plan', 'output', 'browser', 'timeout', 'resume-dir']
         : ['plan', 'output', 'browser', 'timeout'];
   for (let i = 0; i < rest.length; ) {
     if (command === 'studio' && rest[i] === '--open' && !options.open) {
@@ -55,6 +56,8 @@ function args(argv) {
   }
   if (command === 'run' && (!options.plan || !options.targets))
     throw Error('run 需要 --plan 和 --targets');
+  if (options['resume-dir'] && options.plan)
+    throw Error('已经从证据包读取计划，请移除 --plan');
   return { command, options };
 }
 async function main(argv) {
@@ -69,13 +72,18 @@ async function main(argv) {
   const capture = options.capture || 'final';
   const timeout =
     options.timeout === undefined ? (command === 'demo' ? 1200 : 5000) : Number(options.timeout);
-  const demo = options.targets ? null : await startDemo();
+  const configuredTargets = options.targets ? await load(options.targets) : undefined;
+  const restored = options['resume-dir']
+    ? await require('./resume-bundle').resumeBundle(options['resume-dir'], configuredTargets)
+    : null;
+  const demo = options.targets || restored ? null : await startDemo();
   try {
-    const targets = demo ? demo.targets : await load(options.targets);
+    const targets = restored?.targets ?? demo?.targets ?? configuredTargets;
     if (command === 'studio') {
       const { serve } = require('./studio');
-      const initialPlan = options.plan ? await load(options.plan) : undefined;
-      const studio = await serve({ targets, channel, output, timeout, capture, initialPlan });
+      const initialPlan = restored ? restored.plan : options.plan ? await load(options.plan) : undefined;
+      const initialResume = restored?.continuation;
+      const studio = await serve({ targets, channel, output, timeout, capture, initialPlan, initialResume });
       console.log('请在浏览器打开 ' + studio.url + ' 。按 Ctrl+C 结束。');
       if (options.open) {
         const program =
