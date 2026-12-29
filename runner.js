@@ -154,7 +154,23 @@ async function step(page, s, base, timeout, saved) {
       await byRole().waitFor({ state: 'visible', timeout });
       return;
     case 'expectCsvCell':
-      return checkDownload(page, byRole(), s, timeout);
+      return { csvDownload: await checkDownload(page, byRole(), s, timeout) };
+    case 'expectRoleCount': {
+      const options = s.name ? { name: s.name, exact: true } : {};
+      const matches = root.getByRole(s.role, options).filter({ visible: true });
+      const deadline = Date.now() + timeout;
+      for (;;) {
+        const actualCount = await matches.count();
+        if (actualCount === s.count) return { actualCount };
+        const remaining = deadline - Date.now();
+        if (remaining <= 0) {
+          const error = Error('预期数量为 ' + s.count + '，实际数量为 ' + actualCount);
+          error.actualCount = actualCount;
+          throw error;
+        }
+        await new Promise((done) => setTimeout(done, Math.min(75, remaining)));
+      }
+    }
     case 'expectText':
       await root.getByText(s.text, { exact: true }).waitFor({ state: 'visible', timeout });
       return;
@@ -249,10 +265,11 @@ async function runCase(browser, target, item, index, dir, timeout, capture) {
       const entry = { number: i + 1, label: actions[s.action].label, step: s, status: 'blocked' };
       result.steps.push(entry);
       try {
-        const download = await step(page, s, s.app ? target.apps[s.app].baseUrl : target.baseUrl, timeout, saved);
-        if (download) entry.csvDownload = download;
+        const details = await step(page, s, s.app ? target.apps[s.app].baseUrl : target.baseUrl, timeout, saved);
+        Object.assign(entry, details);
         entry.status = 'passed';
       } catch (error) {
+        if (Number.isSafeInteger(error.actualCount)) entry.actualCount = error.actualCount;
         if (error.csvDownload) entry.csvDownload = error.csvDownload;
         result.result =
           error.journeyResult || (s.action.startsWith('expect') ? 'failed' : 'blocked');

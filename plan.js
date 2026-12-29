@@ -71,6 +71,14 @@
         ['name', '可见名称'],
       ],
     },
+    expectRoleCount: {
+      label: '核对可见项目数量',
+      fields: [
+        ['role', '控件角色'],
+        ['name', '可见名称（可选）'],
+        ['count', '预期数量'],
+      ],
+    },
     expectHidden: {
       label: '核对控件不可见',
       fields: [
@@ -105,6 +113,12 @@
     'cell',
     'rowheader',
   ];
+  const countRoles = [...roles, 'row', 'listitem', 'article'];
+  function rolesFor(action) {
+    if (action === 'expectCsvCell') return ['button', 'link'];
+    if (action === 'expectRoleCount') return countRoles;
+    return roles;
+  }
   const states = ['enabled', 'disabled', 'editable', 'readonly', 'checked', 'unchecked'];
   const scopeRoles = ['dialog', 'table', 'region', 'group', 'form', 'row'];
   const canScope = (action) => !['visit', 'back', 'reload', 'expectPath'].includes(action);
@@ -180,6 +194,12 @@
           for (const [key, label] of fields) {
             if (key === 'value' && ['fill', 'expectValue', 'expectCsvCell'].includes(s.action)) {
               if (typeof s[key] !== 'string') throw Error('字段值须为文本');
+            } else if (key === 'count') {
+              if (!Number.isSafeInteger(s.count) || s.count < 0)
+                throw Error('预期数量须为非负整数');
+            } else if (s.action === 'expectRoleCount' && key === 'name') {
+              if (s.name !== undefined && typeof s.name !== 'string')
+                throw Error('可见名称须为文本');
             } else required(s[key], label);
           }
           if (s.path !== undefined) relativePath(s.path);
@@ -192,7 +212,7 @@
           }
           if (s.action === 'expectCsvCell' && !['button', 'link'].includes(s.role))
             throw Error('下载控件须为按钮或链接');
-          if (s.role !== undefined && !roles.includes(s.role))
+          if (s.role !== undefined && !rolesFor(s.action).includes(s.role))
             throw Error('控件角色不在可选范围内');
           if (s.state !== undefined && !states.includes(s.state)) throw Error('预期控件状态无效');
           if (s.within !== undefined) {
@@ -221,7 +241,9 @@
     return [
       scope ? '范围 ' + scope : '',
       step.app ? '系统「' + step.app + '」' : '',
-      ...fields.map(([key, label]) => label + '「' + step[key] + '」'),
+      ...fields
+        .filter(([key]) => !(step.action === 'expectRoleCount' && key === 'name' && !step.name))
+        .map(([key, label]) => label + '「' + step[key] + '」'),
     ]
       .filter(Boolean)
       .join('，');
@@ -254,6 +276,7 @@
     alias,
     actions,
     roles,
+    rolesFor,
     states,
     scopeRoles,
     canScope,
