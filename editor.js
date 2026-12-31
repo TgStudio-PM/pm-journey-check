@@ -148,7 +148,9 @@ function renderSteps() {
       fields.className = 'fields';
       for (const [key, title] of JourneyPlan.actions[s.action].fields) {
         const label = document.createElement('label'),
-          input = document.createElement(['role', 'state'].includes(key) ? 'select' : 'input');
+          input = document.createElement(
+            ['role', 'state'].includes(key) ? 'select' : key === 'expectedKeys' ? 'textarea' : 'input'
+          );
         if (key === 'role') {
           for (const role of JourneyPlan.rolesFor(s.action)) input.add(new Option(role, role));
         }
@@ -159,12 +161,15 @@ function renderSteps() {
           input.min = '0';
           input.step = '1';
         }
-        input.value = s[key] ?? '';
+        if (key === 'expectedKeys') input.rows = 4;
+        input.value = key === 'expectedKeys' ? (s[key] || []).join('\n') : (s[key] ?? '');
         input.setAttribute('aria-label', '第 ' + (i + 1) + ' 步 ' + title);
         input.oninput = () => {
           if (key === 'count') {
             if (input.value === '') delete s.count;
             else s.count = input.valueAsNumber;
+          } else if (key === 'expectedKeys') {
+            s.expectedKeys = input.value.split('\n').filter(value => value.trim());
           } else if (key === 'name' && s.action === 'expectRoleCount' && input.value === '') {
             delete s.name;
           } else s[key] = input.value;
@@ -284,7 +289,8 @@ el('addStep').onclick = () => {
   for (const [key] of JourneyPlan.actions[action].fields) {
     if (key === 'count' || (action === 'expectRoleCount' && key === 'name')) continue;
     s[key] =
-      key === 'role' ? 'button' : key === 'state' ? 'enabled' : key === 'path' ? 'index.html' : '';
+      key === 'role' ? 'button' : key === 'state' ? 'enabled' :
+        key === 'path' ? 'index.html' : key === 'expectedKeys' ? [] : '';
   }
   current().steps.push(s);
   change();
