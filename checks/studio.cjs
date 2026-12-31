@@ -109,7 +109,12 @@ async function verify(channel) {
     assert.equal(await choices.count(), 1);
     assert.equal(await choices.first().isChecked(), false);
     assert.match(await selectedCount.innerText(), /本轮已选 2 条/);
-    await pickAll.click();
+    await page.locator('#requirementPicker summary').click();
+    await page.getByLabel('需求编号（每行一个）').fill('REQ-BETA\nREQ-ALP\nREQ-BETA');
+    await page.getByRole('button', {name:'勾选这些需求的用例',exact:true}).click();
+    assert.match(await page.locator('#requirementPickStatus').innerText(), /匹配 1 项需求，勾选 1 条用例.*REQ-ALP/);
+    assert.ok(await choices.first().isChecked());
+    assert.match(await selectedCount.innerText(), /本轮已选 3 条/);
     await filter.fill('C-11');
     await page.getByRole('button', {name:'取消筛选结果'}).click();
     await filter.fill('无匹配');

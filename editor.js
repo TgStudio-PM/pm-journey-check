@@ -61,6 +61,27 @@ function selectFilteredRuns(select) {
   }
   showRunChoices();
 }
+el('pickRequirements').onclick = () => {
+  const ids = new Set(el('runRequirementIds').value.split('\n').map(id => id.trim()).filter(Boolean));
+  const status = el('requirementPickStatus');
+  if (!ids.size) {
+    status.textContent = '请输入至少一个需求编号。';
+    return;
+  }
+  const matched = new Set();
+  let count = 0;
+  for (const item of plan.cases) {
+    if (!ids.has(item.requirement_id)) continue;
+    matched.add(item.requirement_id);
+    runSelection.add(item);
+    count++;
+  }
+  const missing = [...ids].filter(id => !matched.has(id));
+  status.textContent = '匹配 ' + matched.size + ' 项需求，勾选 ' + count + ' 条用例。' +
+    (missing.length ? ' 计划内没有对应的用例：' + missing.join('、') + '。' : '');
+  showRunChoices();
+};
+el('runRequirementIds').oninput = () => { el('requirementPickStatus').textContent = ''; };
 el('runFilter').oninput = showRunChoices;
 el('selectVisibleRuns').onclick = () => selectFilteredRuns(true);
 el('clearVisibleRuns').onclick = () => selectFilteredRuns(false);
@@ -338,6 +359,8 @@ el('file').onchange = async () => {
     runSelection.clear();
     previousStops = [];
     el('runFilter').value = '';
+    el('runRequirementIds').value = '';
+    el('requirementPickStatus').textContent = '';
     el('rangeMode').value = 'all';
     selected = 0;
     dirty = false;

@@ -60,6 +60,12 @@
             <button id="selectVisibleRuns" class="quiet" type="button">勾选筛选结果</button>
             <button id="clearVisibleRuns" class="quiet" type="button">取消筛选结果</button>
           </div>
+          <details id="requirementPicker">
+            <summary>按需求编号清单勾选</summary>
+            <label>需求编号（每行一个）<textarea id="runRequirementIds" rows="4"></textarea></label>
+            <button id="pickRequirements" type="button" class="quiet">勾选这些需求的用例</button>
+            <p id="requirementPickStatus" role="status"></p>
+          </details>
           <p id="runSelectionStatus" role="status"></p>
           <div id="runChoices"></div>
         </fieldset>
