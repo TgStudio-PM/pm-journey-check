@@ -155,6 +155,7 @@ async function step(page, s, base, timeout, saved) {
       return;
     case 'expectCsvCell':
     case 'expectCsvRowCount':
+    case 'expectCsvKeys':
       return { csvDownload: await checkDownload(page, byRole(), s, timeout) };
     case 'expectRoleCount': {
       const options = s.name ? { name: s.name, exact: true } : {};

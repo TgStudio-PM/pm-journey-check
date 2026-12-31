@@ -89,6 +89,37 @@ function countRows(source, check) {
   return { matchedRows, totalRows: rows.length };
 }
 
+function checkKeys(source, check) {
+  const { names, rows } = table(source, true);
+  const column = names.indexOf(check.keyColumn);
+  if (column < 0) throw Error('下载 CSV 缺少列「' + check.keyColumn + '」');
+  const expected = new Set(check.expectedKeys), found = new Set();
+  let unexpectedRows = 0, repeatedRows = 0, blankRows = 0;
+  for (const row of rows) {
+    requireWidth(row, names);
+    const value = row.cells[column];
+    if (!value.trim()) blankRows++;
+    else if (!expected.has(value)) unexpectedRows++;
+    else if (found.has(value)) repeatedRows++;
+    else found.add(value);
+  }
+  return {
+    matchedKeys: found.size,
+    totalRows: rows.length,
+    missingKeys: check.expectedKeys.filter(value => !found.has(value)),
+    unexpectedRows,
+    repeatedRows,
+    blankRows,
+  };
+}
+
+function keyObservation({ matchedKeys, totalRows, missingKeys, unexpectedRows, repeatedRows, blankRows }) {
+  return 'CSV 标识匹配 ' + matchedKeys + ' 项，共 ' + totalRows + ' 条数据记录' +
+    '，缺失 ' + missingKeys.length + ' 项' +
+    (missingKeys.length ? ' ' + JSON.stringify(missingKeys) : '') +
+    '，清单外 ' + unexpectedRows + ' 条，预期标识重复 ' + repeatedRows + ' 条，空标识 ' + blankRows + ' 条';
+}
+
 async function checkDownload(page, control, check, timeout) {
   const [download] = await Promise.all([
     page.waitForEvent('download', { timeout }),
@@ -115,6 +146,10 @@ async function checkDownload(page, control, check, timeout) {
         Object.assign(evidence, countRows(source, check));
         if (evidence.matchedRows !== check.count)
           throw Error('下载 CSV 预期匹配 ' + check.count + ' 条，实际匹配 ' + evidence.matchedRows + ' 条');
+      } else if (check.action === 'expectCsvKeys') {
+        Object.assign(evidence, checkKeys(source, check));
+        if (evidence.missingKeys.length || evidence.unexpectedRows || evidence.repeatedRows || evidence.blankRows)
+          throw Error(keyObservation(evidence));
       } else {
         Object.assign(evidence, checkCell(source, check));
         if (evidence.actual !== check.value)
@@ -133,9 +168,10 @@ async function checkDownload(page, control, check, timeout) {
   }
 }
 function csvObservation(evidence) {
+  if (Number.isSafeInteger(evidence?.matchedKeys)) return keyObservation(evidence);
   if (Number.isSafeInteger(evidence?.matchedRows) && Number.isSafeInteger(evidence.totalRows))
     return 'CSV 匹配 ' + evidence.matchedRows + ' 条，共 ' + evidence.totalRows + ' 条数据记录';
   if (!Number.isSafeInteger(evidence?.line) || typeof evidence.actual !== 'string') return '';
   return 'CSV 第 ' + evidence.line + ' 行，实际值 ' + JSON.stringify(evidence.actual);
 }
-module.exports = { readCSV, checkCell, countRows, checkDownload, csvObservation };
+module.exports = { readCSV, checkCell, countRows, checkKeys, checkDownload, csvObservation };

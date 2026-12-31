@@ -48,3 +48,17 @@ test('CLI 只接受声明的选项', () => {
   ])
     assert.throws(() => args(v));
 });
+
+test('导出记录清单使用逐行精确标识，拒绝重复、空行和非文本', () => {
+  const p = structuredClone(sample);
+  const check = {action:'expectCsvKeys', role:'link', name:'导出', keyColumn:'记录号'};
+  p.cases[0].steps.push(check);
+  for (const expected of [undefined, null, '7', [7], [''], ['  '], ['A\nB'], ['007','007']]) {
+    check.expectedKeys = expected;
+    assert.throws(() => validate(p), /预期标识/);
+  }
+  check.expectedKeys = ['007', '7'];
+  validate(p);
+  check.expectedKeys = [];
+  validate(p);
+});

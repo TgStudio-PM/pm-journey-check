@@ -72,12 +72,19 @@ async function verify(channel) {
     await page.getByLabel('第 4 步 预期记录数').fill('0');
     await page.getByLabel('第 4 步 筛选列名（可选）').fill('记录号');
     await page.getByLabel('第 4 步 要匹配的完整值（可为空）').fill('007');
+    await page.locator('#newAction').selectOption('expectCsvKeys');
+    await page.locator('#addStep').click();
+    await page.getByLabel('第 5 步 下载控件角色').selectOption('link');
+    await page.getByLabel('第 5 步 下载控件名称').fill('导出交班清单');
+    await page.getByLabel('第 5 步 标识列名').fill('记录号');
+    await page.getByLabel('第 5 步 预期标识（每行一个，可留空）').fill('007\n\n008');
     const download = page.waitForEvent('download');
     await page.locator('#save').click();
     const saved = JSON.parse(await fs.readFile(await (await download).path(), 'utf8'));
-    assert.deepEqual(saved.cases[0].steps.slice(-2), [
+    assert.deepEqual(saved.cases[0].steps.slice(-3), [
       { action: 'expectRoleCount', role: 'listitem', count: 0 },
       { action: 'expectCsvRowCount', role: 'link', name: '导出交班清单', count: 0, column: '记录号', value: '007' },
+      { action: 'expectCsvKeys', role: 'link', name: '导出交班清单', keyColumn: '记录号', expectedKeys: ['007','008'] },
     ]);
     console.log('Verified exact visible counts, optional name, zero, missing scope, report and editor export.');
   } finally {

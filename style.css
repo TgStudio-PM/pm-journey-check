@@ -25,6 +25,7 @@ header {
 }
 button,
 input,
+textarea,
 select {
   font: inherit;
   border: 1px solid #a4b7b5;
@@ -67,6 +68,7 @@ label {
   font-size: 0.88rem;
 }
 input,
+textarea,
 select {
   min-width: 0;
   background: white;

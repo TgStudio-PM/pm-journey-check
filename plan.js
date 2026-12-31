@@ -63,6 +63,13 @@
         ['column', '筛选列名（可选）'], ['value', '要匹配的完整值（可为空）'],
       ],
     },
+    expectCsvKeys: {
+      label: '下载 CSV 并核对记录清单',
+      fields: [
+        ['role', '下载控件角色'], ['name', '下载控件名称'], ['keyColumn', '标识列名'],
+        ['expectedKeys', '预期标识（每行一个，可留空）'],
+      ],
+    },
     expectText: { label: '核对可见文本', fields: [['text', '完整可见文本']] },
     expectValue: {
       label: '核对字段值',
@@ -121,7 +128,7 @@
     'rowheader',
   ];
   const countRoles = [...roles, 'row', 'listitem', 'article'];
-  const isCsvDownload = (action) => action === 'expectCsvCell' || action === 'expectCsvRowCount';
+  const isCsvDownload = (action) => ['expectCsvCell', 'expectCsvRowCount', 'expectCsvKeys'].includes(action);
   function rolesFor(action) {
     if (isCsvDownload(action)) return ['button', 'link'];
     if (action === 'expectRoleCount') return countRoles;
@@ -202,6 +209,12 @@
           for (const [key, label] of fields) {
             if (key === 'value' && ['fill', 'expectValue', 'expectCsvCell'].includes(s.action)) {
               if (typeof s[key] !== 'string') throw Error('字段值须为文本');
+            } else if (key === 'expectedKeys') {
+              const expected = s.expectedKeys;
+              if (!Array.isArray(expected) || expected.some(value =>
+                typeof value !== 'string' || !value.trim() || /[\r\n]/.test(value)))
+                throw Error('预期标识须为列表，每项须为一行非空文本');
+              if (new Set(expected).size !== expected.length) throw Error('预期标识不能重复');
             } else if (key === 'count') {
               if (!Number.isSafeInteger(s.count) || s.count < 0)
                 throw Error('预期数量须为非负整数');
@@ -259,7 +272,8 @@
           if (step.action === 'expectRoleCount' && key === 'name') return !!step.name;
           return !(step.action === 'expectCsvRowCount' && !step.column && ['column', 'value'].includes(key));
         })
-        .map(([key, label]) => label + '「' + (step[key] ?? '') + '」'),
+        .map(([key, label]) => label + '「' +
+          (key === 'expectedKeys' ? JSON.stringify(step[key]) : (step[key] ?? '')) + '」'),
     ]
       .filter(Boolean)
       .join('，');
