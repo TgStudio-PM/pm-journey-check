@@ -282,7 +282,7 @@ el('addStep').onclick = () => {
   const action = el('newAction').value,
     s = { action };
   for (const [key] of JourneyPlan.actions[action].fields) {
-    if (action === 'expectRoleCount' && (key === 'count' || key === 'name')) continue;
+    if (key === 'count' || (action === 'expectRoleCount' && key === 'name')) continue;
     s[key] =
       key === 'role' ? 'button' : key === 'state' ? 'enabled' : key === 'path' ? 'index.html' : '';
   }

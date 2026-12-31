@@ -56,6 +56,13 @@
         ['keyValue', '记录标识值'], ['column', '待核对列名'], ['value', '预期单元格文字'],
       ],
     },
+    expectCsvRowCount: {
+      label: '下载 CSV 并核对记录数',
+      fields: [
+        ['role', '下载控件角色'], ['name', '下载控件名称'], ['count', '预期记录数'],
+        ['column', '筛选列名（可选）'], ['value', '要匹配的完整值（可为空）'],
+      ],
+    },
     expectText: { label: '核对可见文本', fields: [['text', '完整可见文本']] },
     expectValue: {
       label: '核对字段值',
@@ -114,8 +121,9 @@
     'rowheader',
   ];
   const countRoles = [...roles, 'row', 'listitem', 'article'];
+  const isCsvDownload = (action) => action === 'expectCsvCell' || action === 'expectCsvRowCount';
   function rolesFor(action) {
-    if (action === 'expectCsvCell') return ['button', 'link'];
+    if (isCsvDownload(action)) return ['button', 'link'];
     if (action === 'expectRoleCount') return countRoles;
     return roles;
   }
@@ -197,6 +205,9 @@
             } else if (key === 'count') {
               if (!Number.isSafeInteger(s.count) || s.count < 0)
                 throw Error('预期数量须为非负整数');
+            } else if (s.action === 'expectCsvRowCount' && (key === 'column' || key === 'value')) {
+              if (s[key] !== undefined && typeof s[key] !== 'string')
+                throw Error('筛选列名和匹配值须为文本');
             } else if (s.action === 'expectRoleCount' && key === 'name') {
               if (s.name !== undefined && typeof s.name !== 'string')
                 throw Error('可见名称须为文本');
@@ -210,7 +221,9 @@
             if (saved.has(s.as) || s.as !== s.as.trim()) throw Error('保存名称重复或首尾含空白');
             saved.add(s.as);
           }
-          if (s.action === 'expectCsvCell' && !['button', 'link'].includes(s.role))
+          if (s.action === 'expectCsvRowCount' && !s.column && s.value)
+            throw Error('请填写筛选列名，或清空匹配值');
+          if (isCsvDownload(s.action) && !['button', 'link'].includes(s.role))
             throw Error('下载控件须为按钮或链接');
           if (s.role !== undefined && !rolesFor(s.action).includes(s.role))
             throw Error('控件角色不在可选范围内');
@@ -242,8 +255,11 @@
       scope ? '范围 ' + scope : '',
       step.app ? '系统「' + step.app + '」' : '',
       ...fields
-        .filter(([key]) => !(step.action === 'expectRoleCount' && key === 'name' && !step.name))
-        .map(([key, label]) => label + '「' + step[key] + '」'),
+        .filter(([key]) => {
+          if (step.action === 'expectRoleCount' && key === 'name') return !!step.name;
+          return !(step.action === 'expectCsvRowCount' && !step.column && ['column', 'value'].includes(key));
+        })
+        .map(([key, label]) => label + '「' + (step[key] ?? '') + '」'),
     ]
       .filter(Boolean)
       .join('，');
@@ -277,6 +293,7 @@
     actions,
     roles,
     rolesFor,
+    isCsvDownload,
     states,
     scopeRoles,
     canScope,
