@@ -18,3 +18,4 @@ jobs:
       - run: node checks/stopping.cjs chromium
       - run: node checks/csv.cjs chromium
       - run: node checks/count.cjs chromium
+      - run: node checks/confirm.cjs chromium

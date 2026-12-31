@@ -89,6 +89,27 @@ async function scopeFor(page, scopes, timeout) {
   }
   return root;
 }
+async function seeNativeConfirm(page, control, check, timeout) {
+  let observed;
+  const answer = page.waitForEvent('dialog', { timeout }).then(async (dialog) => {
+    const type = dialog.type(), message = dialog.message();
+    const matches = type === 'confirm' && message === check.message;
+    const response = matches ? check.response : 'dismiss';
+    if (response === 'accept') await dialog.accept();
+    else await dialog.dismiss();
+    observed = { type, message, response };
+    return matches;
+  });
+  try {
+    const [matches] = await Promise.all([answer, control.click({ timeout })]);
+    if (!matches) throw Error('浏览器弹窗类型或文字与计划不符，已取消弹窗');
+    return observed;
+  } catch (error) {
+    if (observed) error.nativeDialog = observed;
+    throw error;
+  }
+}
+
 async function step(page, s, base, timeout, saved) {
   const root = await scopeFor(page, s.within, timeout);
   const byLabel = () => root.getByLabel(s.label, { exact: true });
@@ -153,6 +174,8 @@ async function step(page, s, base, timeout, saved) {
     case 'expectRole':
       await byRole().waitFor({ state: 'visible', timeout });
       return;
+    case 'expectNativeConfirm':
+      return { nativeDialog: await seeNativeConfirm(page, byRole(), s, timeout) };
     case 'expectCsvCell':
     case 'expectCsvRowCount':
     case 'expectCsvKeys':
@@ -273,6 +296,7 @@ async function runCase(browser, target, item, index, dir, timeout, capture) {
       } catch (error) {
         if (Number.isSafeInteger(error.actualCount)) entry.actualCount = error.actualCount;
         if (error.csvDownload) entry.csvDownload = error.csvDownload;
+        if (error.nativeDialog) entry.nativeDialog = error.nativeDialog;
         result.result =
           error.journeyResult || (s.action.startsWith('expect') ? 'failed' : 'blocked');
         entry.status = result.result;
