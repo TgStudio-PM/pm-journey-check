@@ -7,7 +7,7 @@ const { ZipFile } = require('yazl');
 const { html } = require('./html-report');
 const { createHash } = require('node:crypto');
 const { describeStep } = require('./plan');
-const { cellObservation } = require('./csv-download');
+const { csvObservation } = require('./csv-download');
 function revision(item) {
   function ordered(value) {
     if (Array.isArray(value)) return value.map(ordered);
@@ -129,7 +129,7 @@ function markdown(report) {
     );
     for (const s of r.steps) {
       const description = describeStep(s.step);
-      const observation = cellObservation(s.csvDownload);
+      const observation = csvObservation(s.csvDownload);
       out.push(
         '| ' +
           s.number +

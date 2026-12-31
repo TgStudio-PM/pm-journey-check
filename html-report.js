@@ -1,6 +1,6 @@
 'use strict';
 const { describeStep } = require('./plan');
-const { cellObservation } = require('./csv-download');
+const { csvObservation } = require('./csv-download');
 function text(value) {
   return String(value ?? '').replace(
     /[&<>"']/g,
@@ -19,7 +19,7 @@ function section(r) {
   const rows = r.steps
     .map((s) => {
       const args = describeStep(s.step);
-      const observation = cellObservation(s.csvDownload);
+      const observation = csvObservation(s.csvDownload);
       return (
         '<tr><td>' +
         s.number +

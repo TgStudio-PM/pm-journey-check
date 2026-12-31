@@ -3,7 +3,7 @@ const fs = require('node:fs/promises');
 const { createHash } = require('node:crypto');
 
 // Same quoted-field and line-number rules as the workflow's acceptance-audit CSV reader.
-function readCSV(source) {
+function readCSV(source, keepEmptyRecords = false) {
   const input = source.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
   const rows = [];
   let cells = [],
@@ -13,7 +13,9 @@ function readCSV(source) {
     start = 1;
   function endRow() {
     cells.push(cell);
-    if (cells.some((value) => value.trim())) rows.push({ line: start, cells });
+    if (cells.some((value) => value.trim()) ||
+        (keepEmptyRecords && (cells.length > 1 || state === 'closed')))
+      rows.push({ line: start, cells });
     cells = [];
     cell = '';
     state = 'plain';
@@ -50,21 +52,41 @@ function readCSV(source) {
   return rows;
 }
 
-function checkCell(source, check) {
-  const [header, ...rows] = readCSV(source);
+function table(source, keepEmptyRecords) {
+  const [header, ...rows] = readCSV(source, keepEmptyRecords);
   const names = header?.cells || [];
   if (new Set(names).size !== names.length) throw Error('下载 CSV 有重复列名');
+  return { names, rows };
+}
+function requireWidth(row, names) {
+  if (row.cells.length !== names.length) throw Error('下载 CSV 第 ' + row.line + ' 行列数与表头不一致');
+}
+function checkCell(source, check) {
+  const { names, rows } = table(source);
   const key = names.indexOf(check.keyColumn), col = names.indexOf(check.column);
   if (key < 0 || col < 0) throw Error('下载 CSV 缺少列「' + (key < 0 ? check.keyColumn : check.column) + '」');
   let match;
   for (const row of rows) {
-    if (row.cells.length !== names.length) throw Error('下载 CSV 第 ' + row.line + ' 行列数与表头不一致');
+    requireWidth(row, names);
     if (row.cells[key] !== check.keyValue) continue;
     if (match) throw Error('下载 CSV 的「' + check.keyValue + '」匹配多行');
     match = row;
   }
   if (!match) throw Error('下载 CSV 找不到「' + check.keyColumn + '」为「' + check.keyValue + '」的记录');
   return { line: match.line, actual: match.cells[col] };
+}
+
+function countRows(source, check) {
+  const { names, rows } = table(source, true);
+  if (!names.some(name => name.trim())) throw Error('下载 CSV 缺少表头');
+  const column = check.column ? names.indexOf(check.column) : null;
+  if (column === -1) throw Error('下载 CSV 缺少列「' + check.column + '」');
+  let matchedRows = 0;
+  for (const row of rows) {
+    requireWidth(row, names);
+    if (column === null || row.cells[column] === (check.value ?? '')) matchedRows++;
+  }
+  return { matchedRows, totalRows: rows.length };
 }
 
 async function checkDownload(page, control, check, timeout) {
@@ -89,10 +111,16 @@ async function checkDownload(page, control, check, timeout) {
       let source;
       try { source = new TextDecoder('utf-8', {fatal: true}).decode(bytes); }
       catch { throw Error('下载 CSV 无法按 UTF-8 读取'); }
-      Object.assign(evidence, checkCell(source, check));
-      if (evidence.actual !== check.value)
-        throw Error('下载 CSV 第 ' + evidence.line + ' 行「' + check.column + '」预期为「' +
-          check.value + '」，实际为「' + evidence.actual + '」');
+      if (check.action === 'expectCsvRowCount') {
+        Object.assign(evidence, countRows(source, check));
+        if (evidence.matchedRows !== check.count)
+          throw Error('下载 CSV 预期匹配 ' + check.count + ' 条，实际匹配 ' + evidence.matchedRows + ' 条');
+      } else {
+        Object.assign(evidence, checkCell(source, check));
+        if (evidence.actual !== check.value)
+          throw Error('下载 CSV 第 ' + evidence.line + ' 行「' + check.column + '」预期为「' +
+            check.value + '」，实际为「' + evidence.actual + '」');
+      }
     } catch (error) {
       error.csvDownload = evidence;
       throw error;
@@ -104,8 +132,10 @@ async function checkDownload(page, control, check, timeout) {
     await download.delete().catch(() => {});
   }
 }
-function cellObservation(evidence) {
+function csvObservation(evidence) {
+  if (Number.isSafeInteger(evidence?.matchedRows) && Number.isSafeInteger(evidence.totalRows))
+    return 'CSV 匹配 ' + evidence.matchedRows + ' 条，共 ' + evidence.totalRows + ' 条数据记录';
   if (!Number.isSafeInteger(evidence?.line) || typeof evidence.actual !== 'string') return '';
   return 'CSV 第 ' + evidence.line + ' 行，实际值 ' + JSON.stringify(evidence.actual);
 }
-module.exports = { readCSV, checkCell, checkDownload, cellObservation };
+module.exports = { readCSV, checkCell, countRows, checkDownload, csvObservation };

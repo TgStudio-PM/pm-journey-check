@@ -2,7 +2,7 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { chromium } = require('playwright-core');
-const { validate, actions, alias, caseScope } = require('./plan');
+const { validate, actions, alias, caseScope, isCsvDownload } = require('./plan');
 const { writeReports } = require('./reports');
 const { checkDownload } = require('./csv-download');
 const { compare } = require('./comparison');
@@ -154,6 +154,7 @@ async function step(page, s, base, timeout, saved) {
       await byRole().waitFor({ state: 'visible', timeout });
       return;
     case 'expectCsvCell':
+    case 'expectCsvRowCount':
       return { csvDownload: await checkDownload(page, byRole(), s, timeout) };
     case 'expectRoleCount': {
       const options = s.name ? { name: s.name, exact: true } : {};
@@ -249,7 +250,7 @@ async function runCase(browser, target, item, index, dir, timeout, capture) {
       viewport: { width: 1366, height: 900 },
       locale: 'zh-CN',
       serviceWorkers: 'block',
-      acceptDownloads: item.steps.some(s => s.action === 'expectCsvCell'),
+      acceptDownloads: item.steps.some(s => isCsvDownload(s.action)),
     });
     await context.route('**/*', (route) => {
       let targetUrl;
