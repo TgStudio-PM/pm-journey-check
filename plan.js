@@ -93,6 +93,13 @@
         ['count', '预期数量'],
       ],
     },
+    expectNativeConfirm: {
+      label: '核对浏览器确认框',
+      fields: [
+        ['role', '触发控件角色'], ['name', '触发控件名称'],
+        ['message', '完整确认提示'], ['response', '核对后的操作'],
+      ],
+    },
     expectHidden: {
       label: '核对控件不可见',
       fields: [
@@ -130,10 +137,11 @@
   const countRoles = [...roles, 'row', 'listitem', 'article'];
   const isCsvDownload = (action) => ['expectCsvCell', 'expectCsvRowCount', 'expectCsvKeys'].includes(action);
   function rolesFor(action) {
-    if (isCsvDownload(action)) return ['button', 'link'];
+    if (isCsvDownload(action) || action === 'expectNativeConfirm') return ['button', 'link'];
     if (action === 'expectRoleCount') return countRoles;
     return roles;
   }
+  const confirmResponses = { accept: '确认', dismiss: '取消' };
   const states = ['enabled', 'disabled', 'editable', 'readonly', 'checked', 'unchecked'];
   const scopeRoles = ['dialog', 'table', 'region', 'group', 'form', 'row'];
   const canScope = (action) => !['visit', 'back', 'reload', 'expectPath'].includes(action);
@@ -240,6 +248,8 @@
             throw Error('下载控件须为按钮或链接');
           if (s.role !== undefined && !rolesFor(s.action).includes(s.role))
             throw Error('控件角色不在可选范围内');
+          if (s.action === 'expectNativeConfirm' && !Object.hasOwn(confirmResponses, s.response))
+            throw Error('确认框操作须选择确认或取消');
           if (s.state !== undefined && !states.includes(s.state)) throw Error('预期控件状态无效');
           if (s.within !== undefined) {
             if (!Array.isArray(s.within)) throw Error('操作范围须为列表');
@@ -257,6 +267,11 @@
     }
     return plan;
   }
+  function describeNativeDialog(dialog) {
+    if (!dialog) return '';
+    return '实际浏览器弹窗 ' + dialog.type + '「' + dialog.message + '」 · 已' +
+      confirmResponses[dialog.response];
+  }
   function describeStep(step) {
     const scope = (step.within || [])
       .map((s) =>
@@ -273,7 +288,8 @@
           return !(step.action === 'expectCsvRowCount' && !step.column && ['column', 'value'].includes(key));
         })
         .map(([key, label]) => label + '「' +
-          (key === 'expectedKeys' ? JSON.stringify(step[key]) : (step[key] ?? '')) + '」'),
+          (key === 'expectedKeys' ? JSON.stringify(step[key]) :
+            key === 'response' ? (confirmResponses[step[key]] || '') : (step[key] ?? '')) + '」'),
     ]
       .filter(Boolean)
       .join('，');
@@ -308,11 +324,13 @@
     roles,
     rolesFor,
     isCsvDownload,
+    confirmResponses,
     states,
     scopeRoles,
     canScope,
     validate,
     describeStep,
+    describeNativeDialog,
     relativePath,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

@@ -1,5 +1,5 @@
 'use strict';
-const { describeStep } = require('./plan');
+const { describeStep, describeNativeDialog } = require('./plan');
 const { csvObservation } = require('./csv-download');
 function text(value) {
   return String(value ?? '').replace(
@@ -20,6 +20,7 @@ function section(r) {
     .map((s) => {
       const args = describeStep(s.step);
       const observation = csvObservation(s.csvDownload);
+      const nativeDialog = describeNativeDialog(s.nativeDialog);
       return (
         '<tr><td>' +
         s.number +
@@ -34,6 +35,7 @@ function section(r) {
         (s.csvDownload ? '<p>' + text(s.csvDownload.name) + ' · ' + s.csvDownload.bytes +
           ' 字节<br>SHA-256 ' + text(s.csvDownload.sha256) + '</p>' : '') +
         (observation ? '<p>' + text(observation) + '</p>' : '') +
+        (nativeDialog ? '<p>' + text(nativeDialog) + '</p>' : '') +
         screenshot(s.screenshot, '查看步骤画面') +
         '</td></tr>'
       );

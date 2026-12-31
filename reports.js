@@ -6,7 +6,7 @@ const { pipeline } = require('node:stream/promises');
 const { ZipFile } = require('yazl');
 const { html } = require('./html-report');
 const { createHash } = require('node:crypto');
-const { describeStep } = require('./plan');
+const { describeStep, describeNativeDialog } = require('./plan');
 const { csvObservation } = require('./csv-download');
 function revision(item) {
   function ordered(value) {
@@ -130,6 +130,7 @@ function markdown(report) {
     for (const s of r.steps) {
       const description = describeStep(s.step);
       const observation = csvObservation(s.csvDownload);
+      const nativeDialog = describeNativeDialog(s.nativeDialog);
       out.push(
         '| ' +
           s.number +
@@ -140,6 +141,7 @@ function markdown(report) {
           (Number.isSafeInteger(s.actualCount) ? ' · 实际数量 ' + s.actualCount : '') +
           (s.csvDownload ? ' · 下载 ' + escape(s.csvDownload.name) + ' · SHA-256 ' + s.csvDownload.sha256 : '') +
           (observation ? ' · ' + escape(observation) : '') +
+          (nativeDialog ? ' · ' + escape(nativeDialog) : '') +
           ' | ' +
           s.status +
           (s.screenshot ? ' [画面](' + s.screenshot + ')' : '') +

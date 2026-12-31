@@ -78,13 +78,21 @@ async function verify(channel) {
     await page.getByLabel('第 5 步 下载控件名称').fill('导出交班清单');
     await page.getByLabel('第 5 步 标识列名').fill('记录号');
     await page.getByLabel('第 5 步 预期标识（每行一个，可留空）').fill('007\n\n008');
+    await page.locator('#newAction').selectOption('expectNativeConfirm');
+    await page.locator('#addStep').click();
+    await page.getByLabel('第 6 步 触发控件名称').fill('提交编号 007');
+    await page.getByLabel('第 6 步 完整确认提示').fill('提交编号 007？\n请核对范围。');
+    assert.equal(await page.getByLabel('第 6 步 核对后的操作').inputValue(), 'dismiss');
+    await page.getByLabel('第 6 步 核对后的操作').selectOption('accept');
     const download = page.waitForEvent('download');
     await page.locator('#save').click();
     const saved = JSON.parse(await fs.readFile(await (await download).path(), 'utf8'));
-    assert.deepEqual(saved.cases[0].steps.slice(-3), [
+    assert.deepEqual(saved.cases[0].steps.slice(-4), [
       { action: 'expectRoleCount', role: 'listitem', count: 0 },
       { action: 'expectCsvRowCount', role: 'link', name: '导出交班清单', count: 0, column: '记录号', value: '007' },
       { action: 'expectCsvKeys', role: 'link', name: '导出交班清单', keyColumn: '记录号', expectedKeys: ['007','008'] },
+      { action: 'expectNativeConfirm', role: 'button', name: '提交编号 007',
+        message: '提交编号 007？\n请核对范围。', response: 'accept' },
     ]);
     console.log('Verified exact visible counts, optional name, zero, missing scope, report and editor export.');
   } finally {
